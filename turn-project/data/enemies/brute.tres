@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="EnemyStats" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://data/enemy_stats.gd" id="1_enemy"]
+
+[resource]
+script = ExtResource("1_enemy")
+id = &"brute"
+display_name = "重装"
+max_hp = 46.0
+damage = 7.0
+move_speed = 54.0
+attack_interval = 1.6
+attack_range = 30.0
+body_color = Color(0.72, 0.32, 0.72, 1)
+body_size = Vector2(36, 36)
+weight = 1.2
+gold_reward = 3
+min_wave = 3

@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="UpgradeData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://data/upgrade_data.gd" id="1_upgrade"]
+
+[resource]
+script = ExtResource("1_upgrade")
+id = &"crit"
+title = "暴击率 +8%"
+description = "暴击造成双倍伤害。上限 75%，堆满后输出会产生质变。"
+stat = "crit"
+amount = 0.08
+color = Color(1, 0.78, 0.3, 1)

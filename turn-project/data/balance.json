@@ -1,0 +1,31 @@
+{
+  "player_base_hp": 60,
+  "player_base_damage": 5,
+  "player_attack_interval": 0.8,
+  "player_attack_range": 260,
+
+  "wave_first_count": 4,
+  "wave_count_growth": 2,
+  "wave_max_count": 26,
+  "wave_spawn_interval": 0.45,
+  "wave_break_time": 1.6,
+  "wave_clear_gold_base": 5,
+  "wave_clear_gold_growth": 2,
+
+  "enemy_hp_growth": 1.16,
+  "enemy_damage_growth": 1.10,
+  "enemy_speed_growth": 1.02,
+  "spawn_margin": 60,
+
+  "upgrade_base_cost": 8,
+  "upgrade_cost_growth": 1.35,
+
+  "meta_attack_cost": 3,
+  "meta_hp_cost": 3,
+  "meta_speed_cost": 5,
+  "meta_hp_amount": 10,
+  "meta_speed_amount": 0.05,
+
+  "crystals_per_wave": 3,
+  "crystals_per_kill": 0.2
+}

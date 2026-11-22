@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="EnemyStats" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://data/enemy_stats.gd" id="1_enemy"]
+
+[resource]
+script = ExtResource("1_enemy")
+id = &"runner"
+display_name = "游走者"
+max_hp = 11.0
+damage = 2.0
+move_speed = 120.0
+attack_interval = 0.85
+attack_range = 24.0
+body_color = Color(0.98, 0.68, 0.26, 1)
+body_size = Vector2(20, 20)
+weight = 2.0
+gold_reward = 1
+min_wave = 2
