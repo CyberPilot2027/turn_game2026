@@ -1,6 +1,86 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=14 format=3]
 
-[ext_resource type="Script" path="res://scenes/units/enemy.gd" id="1_enemy"]
+[ext_resource type="Script" path="res://src/units/unit_base.gd" id="1_unit"]
+[ext_resource type="Script" path="res://src/units/unit_visual.gd" id="2_visual"]
+[ext_resource type="Script" path="res://src/units/steering/steering_component.gd" id="3_steer"]
+[ext_resource type="Script" path="res://src/units/unit_state_machine.gd" id="4_machine"]
+[ext_resource type="Script" path="res://src/units/states/idle_state.gd" id="5_idle"]
+[ext_resource type="Script" path="res://src/units/states/chase_state.gd" id="6_chase"]
+[ext_resource type="Script" path="res://src/units/states/attack_state.gd" id="7_attack"]
+[ext_resource type="Script" path="res://src/units/states/flee_state.gd" id="8_flee"]
+[ext_resource type="Script" path="res://src/units/states/reposition_state.gd" id="9_repos"]
 
-[node name="Enemy" type="Node2D"]
-script = ExtResource("1_enemy")
+[sub_resource type="CircleShape2D" id="CircleShape2D_body"]
+radius = 14.0
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_cast"]
+size = Vector2(22, 34)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hp_bg"]
+bg_color = Color(0.08, 0.09, 0.12, 0.85)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hp_fill"]
+bg_color = Color(0.95, 0.32, 0.30, 1)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+
+[node name="Enemy" type="CharacterBody2D"]
+collision_layer = 2
+collision_mask = 36
+motion_mode = 1
+script = ExtResource("1_unit")
+
+[node name="Visual" type="Node2D" parent="."]
+script = ExtResource("2_visual")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_body")
+
+[node name="HPBar" type="ProgressBar" parent="."]
+offset_left = -22.0
+offset_top = -42.0
+offset_right = 22.0
+offset_bottom = -35.0
+z_index = 5
+mouse_filter = 2
+theme_override_styles/background = SubResource("StyleBoxFlat_hp_bg")
+theme_override_styles/fill = SubResource("StyleBoxFlat_hp_fill")
+max_value = 50.0
+value = 50.0
+show_percentage = false
+
+[node name="ShapeCast2D" type="ShapeCast2D" parent="."]
+shape = SubResource("RectangleShape2D_cast")
+target_position = Vector2(30, 0)
+collision_mask = 4
+max_results = 2
+
+[node name="SteeringComponent" type="Node" parent="."]
+script = ExtResource("3_steer")
+max_speed = 110.0
+
+[node name="StateMachine" type="Node" parent="."]
+script = ExtResource("4_machine")
+initial_state = "IdleState"
+attack_range = 36.0
+
+[node name="IdleState" type="Node" parent="StateMachine"]
+script = ExtResource("5_idle")
+
+[node name="ChaseState" type="Node" parent="StateMachine"]
+script = ExtResource("6_chase")
+
+[node name="AttackState" type="Node" parent="StateMachine"]
+script = ExtResource("7_attack")
+
+[node name="FleeState" type="Node" parent="StateMachine"]
+script = ExtResource("8_flee")
+
+[node name="RepositionState" type="Node" parent="StateMachine"]
+script = ExtResource("9_repos")

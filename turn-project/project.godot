@@ -1,24 +1,20 @@
 ; Engine configuration file.
-; It's best edited using the editor UI and not directly,
-; since the parameters that go here are not all obvious.
-;
-; Format:
-;   [section] ; section goes between []
-;   param=value ; assign values to parameters
+; 肉鸽增量战斗 Demo (v3.0) — Godot 4.x + GDScript
 
 config_version=5
 
 [application]
 
 config/name="Rogue Incremental Demo"
-run/main_scene="res://scenes/main/main.tscn"
+config/description="肉鸽增量战斗原型：自动战斗 + 局内/局外成长 + Steering 高级移动 + 暂停菜单"
+run/main_scene="res://scenes/main_menu.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 config/icon="res://icon.svg"
 
 [autoload]
 
-Events="*res://autoload/events.gd"
-GameManager="*res://autoload/game_manager.gd"
+GameManager="*res://src/autoload/game_manager.gd"
+SfxManager="*res://src/autoload/sfx_manager.gd"
 
 [display]
 
@@ -27,20 +23,20 @@ window/size/viewport_height=720
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 
-[dotnet]
-
-project/assembly_name="turn_project"
-
 [editor_plugins]
 
 enabled=PackedStringArray("res://addons/godot_mcp/plugin.cfg")
 
-[physics]
+[layer_names]
 
-3d/physics_engine="Jolt Physics"
+2d_physics/layer_1="player"
+2d_physics/layer_2="enemy"
+2d_physics/layer_3="obstacle"
+2d_physics/layer_4="pickup"
+2d_physics/layer_5="projectile"
 
 [rendering]
 
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
-environment/defaults/default_clear_color=Color(0.07, 0.08, 0.11, 1)
+environment/defaults/default_clear_color=Color(0.043, 0.047, 0.066, 1)

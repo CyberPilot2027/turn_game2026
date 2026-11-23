@@ -1,0 +1,286 @@
+extends Node2D
+## ============================================================
+## 主场景：波次生成 / 战利品掉落 / 局内升级 / 结算 / 各系统装配
+## ============================================================
+
+const PLAYER_SCENE := preload("res://scenes/units/player.tscn")
+const ENEMY_SCENE := preload("res://scenes/units/enemy.tscn")
+const PICKUP_SCENE := preload("res://scenes/units/pickup.tscn")
+const OBSTACLE_SCENE := preload("res://scenes/world/obstacle.tscn")
+
+@export var arena_size := Vector2(2200, 1400)
+@export var wave_break_time := 4.0
+@export var max_alive := 46
+@export var obstacle_count := 16
+
+@onready var units_root: Node2D = $Units
+@onready var pickups_root: Node2D = $Pickups
+@onready var obstacles_root: Node2D = $Obstacles
+@onready var walls_root: Node2D = $Walls
+@onready var spawn_timer: Timer = $SpawnTimer
+@onready var break_timer: Timer = $BreakTimer
+@onready var hud: CanvasLayer = $HUD
+@onready var upgrade_panel: CanvasLayer = $UpgradePanel
+@onready var pause_manager: PauseManager = $PauseManager
+@onready var pause_menu: CanvasLayer = $PauseMenu
+@onready var run_summary: CanvasLayer = $RunSummary
+
+var player: PlayerUnit = null
+var wave: int = 1
+var pending_spawns: int = 0
+var wave_running: bool = false
+var run_over: bool = false
+
+func _ready() -> void:
+	randomize()
+	SfxManager.set_bgm_ducked(false)
+	GameManager.start_run()
+	_build_walls()
+	_scatter_obstacles()
+	_spawn_player()
+
+	spawn_timer.timeout.connect(_on_spawn_tick)
+	break_timer.timeout.connect(_on_break_over)
+	upgrade_panel.purchase_requested.connect(_on_purchase_requested)
+	pause_manager.pause_menu = pause_menu
+
+	hud.bind_player(player)
+	hud.set_wave(wave)
+	queue_redraw()
+	start_wave()
+
+# ============================================================
+# 场景构建
+# ============================================================
+func _build_walls() -> void:
+	var body := StaticBody2D.new()
+	body.name = "ArenaWalls"
+	body.collision_layer = 32
+	body.collision_mask = 0
+	walls_root.add_child(body)
+	var half := arena_size * 0.5
+	var t := 60.0
+	var specs := [
+		[Vector2(0, -half.y - t * 0.5), Vector2(arena_size.x + t * 2.0, t)],
+		[Vector2(0, half.y + t * 0.5), Vector2(arena_size.x + t * 2.0, t)],
+		[Vector2(-half.x - t * 0.5, 0), Vector2(t, arena_size.y + t * 2.0)],
+		[Vector2(half.x + t * 0.5, 0), Vector2(t, arena_size.y + t * 2.0)],
+	]
+	for spec in specs:
+		var cs := CollisionShape2D.new()
+		var rs := RectangleShape2D.new()
+		rs.size = spec[1]
+		cs.shape = rs
+		cs.position = spec[0]
+		body.add_child(cs)
+
+func _draw() -> void:
+	var half := arena_size * 0.5
+	var rect := Rect2(-half, arena_size)
+	draw_rect(rect, Color(0.075, 0.085, 0.115), true)
+	# 网格
+	var step := 160.0
+	var grid_color := Color(0.13, 0.15, 0.2, 0.7)
+	var x := -half.x
+	while x <= half.x:
+		draw_line(Vector2(x, -half.y), Vector2(x, half.y), grid_color, 1.0)
+		x += step
+	var y := -half.y
+	while y <= half.y:
+		draw_line(Vector2(-half.x, y), Vector2(half.x, y), grid_color, 1.0)
+		y += step
+	draw_rect(rect, Color(0.24, 0.55, 0.68, 0.55), false, 3.0)
+
+func _scatter_obstacles() -> void:
+	var half := arena_size * 0.5
+	var placed: Array[Vector2] = []
+	var attempts := 0
+	while placed.size() < obstacle_count and attempts < obstacle_count * 24:
+		attempts += 1
+		var p := Vector2(
+			randf_range(-half.x + 140.0, half.x - 140.0),
+			randf_range(-half.y + 140.0, half.y - 140.0)
+		)
+		if p.length() < 300.0:
+			continue  # 出生点周围留空
+		var ok := true
+		for q in placed:
+			if p.distance_to(q) < 210.0:
+				ok = false
+				break
+		if not ok:
+			continue
+		var o := OBSTACLE_SCENE.instantiate()
+		o.radius = randf_range(34.0, 62.0)
+		o.position = p
+		obstacles_root.add_child(o)
+		placed.append(p)
+
+func _spawn_player() -> void:
+	player = PLAYER_SCENE.instantiate()
+	units_root.add_child(player)
+	player.global_position = Vector2.ZERO
+	player.died.connect(_on_player_died)
+	var cam: Camera2D = player.get_node_or_null("Camera2D")
+	if cam:
+		var half := arena_size * 0.5
+		cam.limit_left = int(-half.x)
+		cam.limit_top = int(-half.y)
+		cam.limit_right = int(half.x)
+		cam.limit_bottom = int(half.y)
+		cam.make_current()
+
+
+# ============================================================
+# 波次流程
+# ============================================================
+func start_wave() -> void:
+	wave_running = true
+	pending_spawns = _wave_size(wave)
+	GameManager.set_wave(wave)
+	hud.set_wave(wave)
+	hud.show_banner("第 %d 波" % wave)
+	SfxManager.play("wave", 0.04, -8.0)
+	upgrade_panel.set_wave(wave)
+	spawn_timer.wait_time = maxf(0.15, 0.72 - float(wave) * 0.024)
+	spawn_timer.start()
+
+func _wave_size(w: int) -> int:
+	return clampi(4 + w * 2, 4, 44)
+
+func _on_spawn_tick() -> void:
+	if run_over:
+		spawn_timer.stop()
+		return
+	if pending_spawns <= 0:
+		spawn_timer.stop()
+		_check_wave_clear()
+		return
+	if _alive_enemies() >= max_alive:
+		return
+	_spawn_enemy()
+	pending_spawns -= 1
+	if pending_spawns <= 0:
+		spawn_timer.stop()
+		_check_wave_clear()
+
+func _spawn_enemy() -> void:
+	var data: Dictionary = GameData.roll_enemy(wave)
+	if data.is_empty():
+		return
+	var scale_hp: float = 1.0 + float(wave - 1) * 0.16
+	var scale_dmg: float = 1.0 + float(wave - 1) * 0.09
+	var e: UnitBase = ENEMY_SCENE.instantiate()
+	# 必须在 add_child 之前写入：_ready() 会据此初始化碰撞/外观/Steering
+	e.max_hp = int(round(float(data.get("max_hp", 26)) * scale_hp))
+	e.damage = int(round(float(data.get("damage", 5)) * scale_dmg))
+	e.move_speed = float(data.get("speed", 95.0)) \
+		* (1.0 + minf(float(wave - 1) * 0.02, 0.45)) \
+		* randf_range(0.92, 1.08)  # 同型敌人速度 ±8% 浮动，单体手感不重复
+	e.attack_range = float(data.get("attack_range", 36.0))
+	e.attack_cooldown = float(data.get("attack_cooldown", 1.0))
+	e.body_radius = float(data.get("body_radius", 14.0))
+	e.behavior = String(data.get("behavior", "melee"))
+	e.preferred_distance = float(data.get("preferred_distance", 0.0))
+	e.coin_value = int(data.get("coin_value", 2))
+	e.body_color = Color(String(data.get("color", "#e0574c")))
+	e.shape_kind = String(data.get("shape", "circle"))
+	e.detect_range = 2600.0
+	units_root.add_child(e)
+	e.global_position = _pick_spawn_point()
+	e.died.connect(_on_enemy_died)
+
+func _pick_spawn_point() -> Vector2:
+	var center: Vector2 = player.global_position if (player and is_instance_valid(player)) else Vector2.ZERO
+	var half := arena_size * 0.5
+	for _attempt in 16:
+		var a := randf() * TAU
+		var p := center + Vector2(cos(a), sin(a)) * randf_range(440.0, 700.0)
+		p.x = clampf(p.x, -half.x + 90.0, half.x - 90.0)
+		p.y = clampf(p.y, -half.y + 90.0, half.y - 90.0)
+		if _is_free_point(p):
+			return p
+	return center + Vector2(randf_range(-320.0, 320.0), randf_range(-320.0, 320.0))
+
+func _is_free_point(p: Vector2) -> bool:
+	for o in obstacles_root.get_children():
+		if o is Node2D:
+			var r: float = 40.0
+			if o.get("radius") != null:
+				r = float(o.get("radius"))
+			if p.distance_to((o as Node2D).global_position) < r + 70.0:
+				return false
+	return true
+
+func _alive_enemies() -> int:
+	var n := 0
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if is_instance_valid(e) and e is UnitBase and (e as UnitBase).alive:
+			n += 1
+	return n
+
+func _check_wave_clear() -> void:
+	if run_over or not wave_running:
+		return
+	if pending_spawns > 0 or _alive_enemies() > 0:
+		return
+	wave_running = false
+	var bonus := 3 + wave
+	GameManager.add_coins(bonus)
+	hud.show_banner("第 %d 波清空　+%d 金币" % [wave, bonus])
+	SfxManager.play("coin", 0.05, -6.0)
+	break_timer.wait_time = wave_break_time
+	break_timer.start()
+
+func _on_break_over() -> void:
+	if run_over:
+		return
+	wave += 1
+	start_wave()
+
+# ============================================================
+# 死亡 / 掉落 / 拾取
+# ============================================================
+func _on_enemy_died(unit: UnitBase) -> void:
+	GameManager.register_kill()
+	CameraShake.add_trauma(0.07)
+	var drops := clampi(int(round(float(unit.coin_value) * 0.5)), 1, 3)
+	var per := maxi(1, int(round(float(unit.coin_value) / float(drops))))
+	for _i in drops:
+		var p := PICKUP_SCENE.instantiate()
+		p.value = per
+		p.position = unit.global_position + Vector2(randf_range(-16.0, 16.0), randf_range(-16.0, 16.0))
+		pickups_root.add_child(p)
+	call_deferred("_check_wave_clear")
+
+# ============================================================
+# 局内升级
+# ============================================================
+func _on_purchase_requested(_index: int, card: Dictionary) -> void:
+	if player == null or not is_instance_valid(player) or not player.alive:
+		return
+	var cost: int = upgrade_panel.current_cost(card)
+	if not GameManager.spend_coins(cost):
+		SfxManager.play("ui", 0.2, -14.0)
+		return
+	player.apply_upgrade(String(card.get("stat", "")), float(card.get("value", 0.0)))
+	SfxManager.play("buy", 0.05, -6.0)
+	CombatFx.popup_text(units_root, player.global_position + Vector2(0, -48.0), String(card.get("title", "")), Color(0.62, 1.0, 0.8))
+	upgrade_panel.on_purchase_success()
+
+# ============================================================
+# 结算
+# ============================================================
+func _on_player_died(_unit: UnitBase) -> void:
+	if run_over:
+		return
+	run_over = true
+	wave_running = false
+	spawn_timer.stop()
+	break_timer.stop()
+	pause_manager.blocked = true
+	var summary: Dictionary = GameManager.finish_run(wave)
+	# 冻结战场；结算面板 process_mode = ALWAYS，仍可交互
+	get_tree().paused = true
+	SfxManager.set_bgm_ducked(true)
+	run_summary.show_summary(summary)

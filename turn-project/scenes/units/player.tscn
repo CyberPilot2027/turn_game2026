@@ -1,6 +1,79 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=9 format=3]
 
-[ext_resource type="Script" path="res://scenes/units/player.gd" id="1_player"]
+[ext_resource type="Script" path="res://src/units/player_unit.gd" id="1_player"]
+[ext_resource type="Script" path="res://src/units/unit_visual.gd" id="2_visual"]
+[ext_resource type="Script" path="res://src/units/steering/steering_component.gd" id="3_steer"]
+[ext_resource type="Script" path="res://src/fx/camera_shake.gd" id="4_shake"]
 
-[node name="Player" type="Node2D"]
+[sub_resource type="CircleShape2D" id="CircleShape2D_body"]
+radius = 17.0
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_cast"]
+size = Vector2(27, 40)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hp_bg"]
+bg_color = Color(0.08, 0.09, 0.12, 0.85)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hp_fill"]
+bg_color = Color(0.35, 0.92, 0.65, 1)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+
+[node name="Player" type="CharacterBody2D"]
+collision_layer = 1
+collision_mask = 36
+motion_mode = 1
 script = ExtResource("1_player")
+max_hp = 120
+damage = 8
+move_speed = 190.0
+attack_range = 62.0
+attack_cooldown = 0.55
+body_radius = 17.0
+faction = "players"
+body_color = Color(0.36, 0.86, 1, 1)
+shape_kind = "circle"
+
+[node name="Visual" type="Node2D" parent="."]
+script = ExtResource("2_visual")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_body")
+
+[node name="HPBar" type="ProgressBar" parent="."]
+offset_left = -26.0
+offset_top = -46.0
+offset_right = 26.0
+offset_bottom = -39.0
+z_index = 5
+mouse_filter = 2
+theme_override_styles/background = SubResource("StyleBoxFlat_hp_bg")
+theme_override_styles/fill = SubResource("StyleBoxFlat_hp_fill")
+max_value = 120.0
+value = 120.0
+show_percentage = false
+
+[node name="ShapeCast2D" type="ShapeCast2D" parent="."]
+shape = SubResource("RectangleShape2D_cast")
+target_position = Vector2(38, 0)
+collision_mask = 4
+max_results = 2
+
+[node name="SteeringComponent" type="Node" parent="."]
+script = ExtResource("3_steer")
+max_speed = 190.0
+acceleration = 1400.0
+deceleration_radius = 40.0
+separation_radius = 34.0
+separation_strength = 70.0
+
+[node name="Camera2D" type="Camera2D" parent="."]
+position_smoothing_enabled = true
+position_smoothing_speed = 6.0
+script = ExtResource("4_shake")

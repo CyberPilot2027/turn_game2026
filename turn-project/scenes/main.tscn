@@ -1,0 +1,39 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://src/core/main.gd" id="1_main"]
+[ext_resource type="PackedScene" path="res://scenes/ui/hud.tscn" id="2_hud"]
+[ext_resource type="PackedScene" path="res://scenes/ui/upgrade_panel.tscn" id="3_upgrades"]
+[ext_resource type="Script" path="res://src/ui/pause_manager.gd" id="4_pause"]
+[ext_resource type="PackedScene" path="res://scenes/ui/pause_menu.tscn" id="5_pausemenu"]
+[ext_resource type="PackedScene" path="res://scenes/ui/run_summary.tscn" id="6_summary"]
+
+[node name="Main" type="Node2D"]
+script = ExtResource("1_main")
+
+[node name="Obstacles" type="Node2D" parent="."]
+
+[node name="Pickups" type="Node2D" parent="."]
+
+[node name="Units" type="Node2D" parent="."]
+y_sort_enabled = true
+
+[node name="Walls" type="Node2D" parent="."]
+
+[node name="SpawnTimer" type="Timer" parent="."]
+wait_time = 0.6
+
+[node name="BreakTimer" type="Timer" parent="."]
+wait_time = 4.0
+one_shot = true
+
+[node name="HUD" parent="." instance=ExtResource("2_hud")]
+
+[node name="UpgradePanel" parent="." instance=ExtResource("3_upgrades")]
+
+[node name="PauseManager" type="Node" parent="."]
+script = ExtResource("4_pause")
+pause_menu = NodePath("../PauseMenu")
+
+[node name="PauseMenu" parent="." instance=ExtResource("5_pausemenu")]
+
+[node name="RunSummary" parent="." instance=ExtResource("6_summary")]

@@ -1,0 +1,14 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/fx/damage_number.gd" id="1_num"]
+
+[node name="DamageNumber" type="Label"]
+offset_right = 40.0
+offset_bottom = 24.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.95, 0.92, 1)
+theme_override_colors/font_outline_color = Color(0.02, 0.02, 0.03, 0.9)
+theme_override_constants/outline_size = 5
+theme_override_font_sizes/font_size = 19
+text = "0"
+script = ExtResource("1_num")

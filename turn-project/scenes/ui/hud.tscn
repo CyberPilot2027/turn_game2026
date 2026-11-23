@@ -1,0 +1,124 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://src/ui/hud.gd" id="1_hud"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_panel"]
+content_margin_left = 14.0
+content_margin_top = 10.0
+content_margin_right = 14.0
+content_margin_bottom = 10.0
+bg_color = Color(0.06, 0.07, 0.1, 0.82)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.28, 0.6, 0.7, 0.35)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hp_bg"]
+bg_color = Color(0.1, 0.11, 0.15, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hp_fill"]
+bg_color = Color(0.34, 0.9, 0.62, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[node name="HUD" type="CanvasLayer"]
+layer = 5
+script = ExtResource("1_hud")
+
+[node name="TopLeft" type="MarginContainer" parent="."]
+offset_left = 18.0
+offset_top = 16.0
+offset_right = 330.0
+offset_bottom = 250.0
+
+[node name="Panel" type="PanelContainer" parent="TopLeft"]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_panel")
+
+[node name="VBox" type="VBoxContainer" parent="TopLeft/Panel"]
+layout_mode = 2
+theme_override_constants/separation = 5
+
+[node name="HPLabel" type="Label" parent="TopLeft/Panel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.82, 0.95, 0.9, 1)
+theme_override_font_sizes/font_size = 15
+text = "生命 120 / 120"
+
+[node name="HPBar" type="ProgressBar" parent="TopLeft/Panel/VBox"]
+custom_minimum_size = Vector2(0, 14)
+layout_mode = 2
+theme_override_styles/background = SubResource("StyleBoxFlat_hp_bg")
+theme_override_styles/fill = SubResource("StyleBoxFlat_hp_fill")
+max_value = 120.0
+value = 120.0
+show_percentage = false
+
+[node name="WaveLabel" type="Label" parent="TopLeft/Panel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.88, 0.55, 1)
+theme_override_font_sizes/font_size = 15
+text = "波次 1"
+
+[node name="CoinLabel" type="Label" parent="TopLeft/Panel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.86, 0.35, 1)
+theme_override_font_sizes/font_size = 15
+text = "金币 0"
+
+[node name="SoulLabel" type="Label" parent="TopLeft/Panel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.72, 0.78, 1, 1)
+theme_override_font_sizes/font_size = 15
+text = "灵魂 0"
+
+[node name="EnemyLabel" type="Label" parent="TopLeft/Panel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.95, 0.6, 0.6, 1)
+theme_override_font_sizes/font_size = 15
+text = "场上敌人 0"
+
+[node name="AutoLabel" type="Label" parent="TopLeft/Panel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.85, 0.88, 0.95, 1)
+theme_override_font_sizes/font_size = 14
+text = "自动战斗: 关 (F)"
+
+[node name="Banner" type="Label" parent="."]
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -260.0
+offset_top = 88.0
+offset_right = 260.0
+offset_bottom = 146.0
+grow_horizontal = 2
+theme_override_colors/font_color = Color(1, 0.92, 0.62, 1)
+theme_override_colors/font_outline_color = Color(0.02, 0.02, 0.04, 0.9)
+theme_override_constants/outline_size = 8
+theme_override_font_sizes/font_size = 40
+text = "第 1 波"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Tips" type="Label" parent="."]
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 20.0
+offset_top = -38.0
+offset_right = 900.0
+offset_bottom = -14.0
+grow_vertical = 0
+theme_override_colors/font_color = Color(0.55, 0.62, 0.72, 1)
+theme_override_font_sizes/font_size = 13
+text = "WASD 移动　Shift 冲刺　F 自动战斗　1/2/3 购买升级　ESC 暂停"
