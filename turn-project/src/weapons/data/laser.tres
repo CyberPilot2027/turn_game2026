@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="WeaponData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/weapons/weapon_data.gd" id="1_weapon"]
+
+[resource]
+script = ExtResource("1_weapon")
+weapon_type = "Laser"
+display_name = "激光"
+damage = 5.0
+attack_interval = 0.15
+range_length = 450.0
+range_arc_deg = 4.0
+hold_to_fire = true
+icon_color = Color(0.35, 0.9, 1, 1)

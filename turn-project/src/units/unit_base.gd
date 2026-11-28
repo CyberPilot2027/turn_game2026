@@ -27,6 +27,12 @@ const PROJECTILE_PATH := "res://scenes/units/projectile.tscn"
 @export var body_color: Color = Color(0.88, 0.34, 0.30)
 @export_enum("circle", "square", "diamond", "triangle") var shape_kind: String = "circle"
 
+@export_group("阶级")
+## 精英/Boss 由波次系统（main.gd）在 add_child 前写入，用于外观强化与血条
+@export var is_elite: bool = false
+@export var is_boss: bool = false
+@export var display_name: String = ""
+
 @export_group("调试")
 ## 打开后在单位上画出 velocity 箭头 / 分离半径 / 障碍探测射线（第五章 5.6 建议）
 @export var debug_steering: bool = false
@@ -39,6 +45,10 @@ var facing_angle: float = 0.0
 var target: UnitBase = null
 var peers: Array = []
 var hostile_group: String = "players"
+## Boss 专属：血量低于 50% 后进入狂暴（移速/攻速提升），只触发一次
+var enraged: bool = false
+## 武器伤害加成：玩家升级/局外攻击力成长后由 PlayerUnit 同步（基础伤害 8 之外的增量）
+var weapon_damage_bonus: int = 0
 
 # 战斗附加属性（敌人默认 0，玩家通过升级获得）
 var crit_chance: float = 0.0
@@ -53,6 +63,7 @@ var _regen_accum: float = 0.0
 @onready var steering: SteeringComponent = get_node_or_null("SteeringComponent")
 @onready var shape_cast: ShapeCast2D = get_node_or_null("ShapeCast2D")
 @onready var hp_bar: ProgressBar = get_node_or_null("HPBar")
+@onready var name_label: Label = get_node_or_null("NameLabel")
 @onready var visual: Node2D = get_node_or_null("Visual")
 @onready var collision_shape: CollisionShape2D = get_node_or_null("CollisionShape2D")
 @onready var state_machine: UnitStateMachine = get_node_or_null("StateMachine")
@@ -67,6 +78,7 @@ func _ready() -> void:
 	max_hp = maxi(1, max_hp)
 	current_hp = max_hp
 	_setup_shapes()
+	_apply_rank_look()
 	_update_hp_bar()
 	if steering:
 		steering.max_speed = move_speed
@@ -106,12 +118,48 @@ func _setup_shapes() -> void:
 		shape_cast.shape = rs
 		shape_cast.target_position = Vector2(body_radius * 2.2, 0.0)
 
+## 精英/Boss 外观强化：更大更显眼的顶部血条 + 名字标签（小怪保持原样）
+func _apply_rank_look() -> void:
+	if not (is_elite or is_boss):
+		return
+	var bar_w := 110.0 if is_elite else 180.0
+	var bar_h := 12.0 if is_elite else 16.0
+	if hp_bar != null:
+		hp_bar.size = Vector2(bar_w, bar_h)
+		hp_bar.position = Vector2(-bar_w * 0.5, -(body_radius + bar_h + 22.0))
+		hp_bar.modulate = Color.WHITE
+		var fill := hp_bar.get_theme_stylebox("fill")
+		if fill is StyleBoxFlat:
+			var sf: StyleBoxFlat = (fill as StyleBoxFlat).duplicate()
+			sf.bg_color = Color(1.0, 0.62, 0.16) if is_elite else Color(1.0, 0.22, 0.22)
+			hp_bar.add_theme_stylebox_override("fill", sf)
+		var bg := hp_bar.get_theme_stylebox("background")
+		if bg is StyleBoxFlat:
+			var sb: StyleBoxFlat = (bg as StyleBoxFlat).duplicate()
+			sb.bg_color = Color(0.06, 0.03, 0.04, 0.92)
+			sb.border_width_left = 1
+			sb.border_width_top = 1
+			sb.border_width_right = 1
+			sb.border_width_bottom = 1
+			sb.border_color = Color(1.0, 0.8, 0.45, 0.55) if is_elite else Color(1.0, 0.35, 0.3, 0.7)
+			hp_bar.add_theme_stylebox_override("background", sb)
+	if name_label != null:
+		name_label.text = display_name if display_name != "" else ("精英" if is_elite else "BOSS")
+		name_label.position = Vector2(-bar_w * 0.5, -(body_radius + bar_h + 44.0))
+		name_label.size = Vector2(bar_w, 20.0)
+		name_label.add_theme_color_override("font_color",
+			Color(1.0, 0.78, 0.36) if is_elite else Color(1.0, 0.42, 0.36))
+		name_label.visible = true
+
 func _update_hp_bar() -> void:
 	if hp_bar == null:
 		return
 	hp_bar.max_value = float(max_hp)
 	hp_bar.value = float(current_hp)
-	hp_bar.visible = current_hp > 0 and current_hp < max_hp
+	if is_elite or is_boss:
+		hp_bar.visible = current_hp > 0
+	else:
+		hp_bar.visible = current_hp > 0 and current_hp < max_hp
 
 ## 感知：找最近的敌对单位 + 缓存同阵营同伴（供 Separation 使用）
 func _refresh_perception() -> void:
@@ -189,14 +237,24 @@ func _fire_projectile(target_unit: Node2D) -> void:
 	SfxManager.play("shoot", 0.12, -12.0)
 
 func _apply_hit(victim: UnitBase) -> void:
+	strike(victim, damage)
+
+## 外部伤害入口（武器系统 / 箭矢）：按基础值结算暴击、吸血与打击感
+func strike(victim: UnitBase, base_damage: int) -> void:
+	if victim == null or not is_instance_valid(victim) or not victim.alive:
+		return
 	var is_crit := randf() < crit_chance
-	var dmg := damage
+	var dmg := base_damage
 	if is_crit:
-		dmg = maxi(1, int(round(float(damage) * crit_mult)))
+		dmg = maxi(1, int(round(float(base_damage) * crit_mult)))
 		CameraShake.add_trauma(0.16)
 	victim.take_damage(dmg, is_crit)
 	if lifesteal > 0.0:
 		heal(int(ceil(float(dmg) * lifesteal)))
+
+## 武器基础伤害 → 实际伤害：叠加局内升级与局外攻击力成长（weapon_damage_bonus）
+func weapon_damage_for(base_damage: float) -> int:
+	return maxi(1, int(round(base_damage)) + weapon_damage_bonus)
 
 # ============================================================
 # 受伤 / 治疗 / 死亡
@@ -219,6 +277,24 @@ func take_damage(amount: int, is_crit: bool = false) -> void:
 	damaged.emit(self, final, is_crit)
 	if current_hp <= 0:
 		die()
+		return
+	# Boss 半血狂暴：只触发一次
+	if is_boss and not enraged and current_hp <= int(max_hp * 0.5):
+		_enrage()
+
+## Boss 狂暴：提速 + 攻速提升 + 泛红 + 横幅级反馈
+func _enrage() -> void:
+	enraged = true
+	move_speed *= 1.5
+	if steering:
+		steering.max_speed = move_speed
+	attack_rate_mult *= 1.35
+	body_color = Color(1.0, 0.30, 0.24)
+	CombatFx.popup_text(get_parent(), global_position + Vector2(0, -body_radius - 32.0),
+		"狂暴！", Color(1.0, 0.42, 0.3))
+	SfxManager.play("wave", 0.03, -3.0)
+	CameraShake.add_trauma(0.45)
+	_flash()
 
 func heal(amount: int) -> void:
 	if not alive or amount <= 0:
@@ -232,7 +308,13 @@ func die() -> void:
 	if not alive:
 		return
 	alive = false
-	CombatFx.death_burst(get_parent(), global_position, body_color, body_radius)
+	var burst_scale := 1.7 if is_boss else (1.3 if is_elite else 1.0)
+	CombatFx.death_burst(get_parent(), global_position, body_color, body_radius * burst_scale)
+	if is_boss:
+		CombatFx.death_burst(get_parent(), global_position + Vector2(0, -18.0), Color(1.0, 0.82, 0.35), body_radius)
+		CameraShake.add_trauma(0.55)
+	elif is_elite:
+		CameraShake.add_trauma(0.18)
 	SfxManager.play("die", 0.12, -10.0)
 	died.emit(self)
 	queue_free()

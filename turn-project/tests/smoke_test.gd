@@ -1,5 +1,6 @@
 extends Node
-## 冒烟测试：加载 main.tscn，按秒推进并记录关键状态，验证"波次/战斗/购买/暂停/结算"闭环
+## 冒烟测试：加载 main.tscn，按秒推进并记录关键状态
+## 覆盖：波次（普通/精英/Boss）、三武器切换与命中、暴击/打击感、暂停、购买、死亡结算、局外成长
 ## 运行：godot --headless --path . res://tests/smoke_test.tscn
 ## 日志：user://smoke_log.txt（逐行 flush，headless 下 stdout 是块缓冲，直接 print 看不到）
 ##
@@ -23,6 +24,9 @@ var _did_purchase: bool = false
 var _did_auto_battle: bool = false
 var _did_shake_check: bool = false
 var _did_speed_check: bool = false
+var _did_weapon_check: bool = false
+var _did_elite_check: bool = false
+var _did_boss_check: bool = false
 var _death_at: float = -1.0
 var _finished: bool = false
 
@@ -76,14 +80,22 @@ func _process(delta: float) -> void:
 func _report() -> void:
 	var enemies := 0
 	var nearest := 999999.0
+	var elites := 0
+	var bosses := 0
 	for e in get_tree().get_nodes_in_group("enemies"):
 		if is_instance_valid(e) and e is UnitBase and (e as UnitBase).alive:
 			enemies += 1
-			var d: float = (e as UnitBase).global_position.distance_to(main.get("player").global_position)
+			var u := e as UnitBase
+			if u.is_elite:
+				elites += 1
+			if u.is_boss:
+				bosses += 1
+			var d: float = u.global_position.distance_to(main.get("player").global_position)
 			nearest = minf(nearest, d)
 	var p = main.get("player")
-	note("t=%2ds wave=%d pending=%d enemies=%d(最近%.0fpx) pickups=%d coins=%d kills=%d hp=%d/%d dmg=%d" % [
-		_step, _wave(), int(main.get("pending_spawns")), enemies, nearest,
+	note("t=%2ds wave=%d(%s) pending=%d enemies=%d(精英%d/Boss%d 最近%.0fpx) pickups=%d coins=%d kills=%d hp=%d/%d dmg=%d" % [
+		_step, _wave(), String(main.get("wave_kind")), int(main.get("pending_spawns")),
+		enemies, elites, bosses, nearest,
 		get_tree().get_nodes_in_group("pickups").size(),
 		GameManager.run_coins, GameManager.run_kills,
 		p.current_hp, p.max_hp, p.damage,
@@ -102,6 +114,9 @@ func _actions() -> void:
 		note("resume_game -> paused=%s menu_visible=%s bgm_ducked=%s vol=%.1fdB" % [
 			str(get_tree().paused), str(main.get_node("PauseMenu").visible),
 			str(SfxManager.is_bgm_ducked()), SfxManager.bgm_volume_db()])
+		# 三武器：切换循环 + 三种攻击各自命中木桩
+		_did_weapon_check = true
+		_check_weapons()
 	# 相机震动（打击感）验证：注入 trauma 后应看到非零 offset，并在约 1s 内衰减回 0
 	if _step == 3 and not _did_shake_check:
 		_did_shake_check = true
@@ -119,8 +134,16 @@ func _actions() -> void:
 		note("购买后 coins=%d 玩家伤害=%d 已购升级=%d" % [
 			GameManager.run_coins, main.get("player").damage,
 			main.get("player").upgrades_taken])
+	# 精英波（第 3 波）：规则判定 + 精英数量/外观/血条
+	if _step == 5 and not _did_elite_check:
+		_did_elite_check = true
+		_check_elite_wave()
+	# Boss 波（第 5 波）：Boss 生成 + 半血狂暴
+	if _step == 6 and not _did_boss_check:
+		_did_boss_check = true
+		_check_boss_wave()
 	# 打开自动战斗，让角色自己跑，观察波次推进
-	if _step == 6 and not _did_auto_battle:
+	if _step == 7 and not _did_auto_battle:
 		_did_auto_battle = true
 		main.get("player").set_auto_battle(true)
 		note("自动战斗已开启")
@@ -179,6 +202,163 @@ func _check_speed_variance() -> bool:
 
 func _wave() -> int:
 	return int(main.get("wave")) if main else 0
+
+# ------------------------------------------------------------
+# 三武器：切换循环 + 每种武器命中木桩（木桩冻结 AI，避免干扰）
+# ------------------------------------------------------------
+func _check_weapons() -> void:
+	var p: PlayerUnit = main.get("player")
+	var wm: WeaponManager = p.weapon_manager
+	if wm == null:
+		note("武器: 未找到 WeaponManager（FAIL）")
+		return
+	var names: Array[String] = []
+	for _i in 3:
+		var w: WeaponData = wm.get_current()
+		names.append("%s(%s)" % [w.display_name, w.weapon_type])
+		wm.switch_weapon()
+	note("武器: 循环切换 %s → 回到 %s" % [" → ".join(names), wm.get_current().display_name])
+	var hud_label := main.get_node_or_null("HUD/TopLeft/Panel/VBox/WeaponLabel") as Label
+	if hud_label:
+		note("武器: HUD 标签 = %s" % hud_label.text)
+
+	# 刀：近战扇形
+	while wm.current_index != 0:
+		wm.switch_weapon()
+	var melee_dummy := _spawn_dummy(p.global_position + Vector2(26, 0), 500)
+	var melee_before := melee_dummy.current_hp
+	wm.try_attack_at(melee_dummy.global_position)
+	var melee_dmg := melee_before - melee_dummy.current_hp
+	note("武器[刀]: 26px 命中 伤害=%d（基础 15 + 攻击加成 %d）" % [melee_dmg, p.weapon_damage_bonus])
+	melee_dummy.queue_free()
+	# queue_free 在本帧末尾才真正移除：必须等两帧，否则箭矢/射线会先命中这块木桩
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	# 弓：发射箭矢，等它飞到 180px 外的木桩
+	var bow_target := _clear_shot_target(p, 180.0)
+	var bow_dummy := _spawn_dummy(bow_target, 500)
+	var bow_before := bow_dummy.current_hp
+	wm.switch_weapon()  # 刀 → 弓（切枪清冷却）
+	wm.try_attack_at(bow_dummy.global_position)
+	await get_tree().create_timer(0.6).timeout
+	var bow_dmg := bow_before - bow_dummy.current_hp
+	note("武器[弓]: 180px 箭矢命中 伤害=%d（基础 9）" % bow_dmg)
+	bow_dummy.queue_free()
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	# 激光：即时射线（280px 内确保无障碍物遮挡）
+	var laser_target := _clear_shot_target(p, 280.0)
+	var laser_dummy := _spawn_dummy(laser_target, 500)
+	# 刚生成的碰撞体要等物理帧刷入 space state，射线才查得到
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var laser_before := laser_dummy.current_hp
+	wm.switch_weapon()  # 弓 → 激光
+	wm.try_attack_at(laser_dummy.global_position)
+	var laser_dmg := laser_before - laser_dummy.current_hp
+	note("武器[激光]: 280px 射线命中 伤害=%d（基础 5）" % laser_dmg)
+	laser_dummy.queue_free()
+	wm.switch_weapon()  # 激光 → 刀
+
+## 生成一个冻结 AI 的高血量木桩（用于确定性地验证武器伤害）
+func _spawn_dummy(pos: Vector2, hp: int) -> UnitBase:
+	var scene: PackedScene = load("res://scenes/units/enemy.tscn")
+	var e: UnitBase = scene.instantiate()
+	e.max_hp = hp
+	e.damage = 1
+	e.move_speed = 0.0
+	e.attack_range = 1.0
+	e.attack_cooldown = 999.0
+	e.body_radius = 16.0
+	e.body_color = Color(0.72, 0.74, 0.8)
+	e.behavior = "melee"
+	(main.get_node("Units") as Node2D).add_child(e)
+	e.global_position = pos
+	# 只停逻辑处理，保留物理体：PROCESS_MODE_DISABLED 会让木桩从物理空间里消失，
+	# 导致箭矢 body_entered / 激光 RayCast 都检测不到它
+	e.set_physics_process(false)
+	var sm: UnitStateMachine = e.get_node_or_null("StateMachine") as UnitStateMachine
+	if sm != null:
+		sm.set_physics_process(false)
+	return e
+
+## 找一个 280px 内不被障碍物挡住的方向（避免武器测试被岩石干扰）
+func _clear_shot_target(p: Node2D, dist: float) -> Vector2:
+	var space := p.get_world_2d().direct_space_state
+	for i in 12:
+		var a := TAU * float(i) / 12.0
+		var target: Vector2 = p.global_position + Vector2(cos(a), sin(a)) * dist
+		var query := PhysicsRayQueryParameters2D.create(p.global_position, target, 4)
+		var hit := space.intersect_ray(query)
+		if hit.is_empty() and bool(main.call("_is_free_point", target)):
+			return target
+	return p.global_position + Vector2(dist, 0)
+
+# ------------------------------------------------------------
+# 精英波 / Boss 波
+# ------------------------------------------------------------
+func _check_elite_wave() -> void:
+	var kinds: Array[String] = []
+	for n in [1, 3, 5, 6, 10, 15]:
+		kinds.append("%d:%s" % [n, String(main.call("wave_kind_for", n))])
+	note("波次规则(3/5取模): %s" % "  ".join(kinds))
+
+	main.call("debug_start_wave", 3)
+	var elites: Array[UnitBase] = []
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if is_instance_valid(e) and e is UnitBase and (e as UnitBase).is_elite and (e as UnitBase).alive:
+			elites.append(e)
+	if elites.is_empty():
+		note("精英波: FAIL 未找到精英")
+		return
+	var e := elites[0]
+	var bar := e.get_node_or_null("HPBar") as ProgressBar
+	var name_label := e.get_node_or_null("NameLabel") as Label
+	note("精英波: wave=%d kind=%s 数量=%d 名称=%s 半径=%.0f HP=%d/%d 血条可见=%s 尺寸=%.0fx%.0f 名字可见=%s 金币=%d" % [
+		_wave(), String(main.get("wave_kind")), elites.size(), e.display_name, e.body_radius,
+		e.current_hp, e.max_hp,
+		str(bar.visible) if bar else "无",
+		bar.size.x if bar else 0.0, bar.size.y if bar else 0.0,
+		str(name_label.visible) if name_label else "无",
+		e.coin_value,
+	])
+
+func _check_boss_wave() -> void:
+	main.call("debug_start_wave", 5)
+	var boss: UnitBase = null
+	var guards := 0
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if not (is_instance_valid(e) and e is UnitBase):
+			continue
+		var u := e as UnitBase
+		if not u.alive:
+			continue
+		if u.is_boss:
+			boss = u
+		elif not u.is_elite:
+			guards += 1
+	if boss == null:
+		note("Boss 波: FAIL 未找到 Boss")
+		return
+	var bar := boss.get_node_or_null("HPBar") as ProgressBar
+	var speed_before := boss.move_speed
+	var rate_before := boss.attack_rate_mult
+	var hp_before := boss.current_hp
+	# 打到 55%（越过 50% 阈值），验证狂暴只触发一次且属性生效
+	boss.take_damage(int(ceil(float(boss.max_hp) * 0.55)))
+	note("Boss 波: wave=%d kind=%s 名称=%s 半径=%.0f 护卫=%d HP=%d→%d/%d 血条可见=%s max=%.0f 尺寸=%.0fx%.0f" % [
+		_wave(), String(main.get("wave_kind")), boss.display_name, boss.body_radius, guards,
+		hp_before, boss.current_hp, boss.max_hp,
+		str(bar.visible) if bar else "无",
+		bar.max_value if bar else 0.0,
+		bar.size.x if bar else 0.0, bar.size.y if bar else 0.0,
+	])
+	note("Boss 狂暴: enraged=%s 速度 %.0f→%.0f 攻速倍率 %.2f→%.2f 颜色=%s" % [
+		str(boss.enraged), speed_before, boss.move_speed, rate_before, boss.attack_rate_mult,
+		str(boss.body_color),
+	])
 
 ## 局外成长：确认灵魂入账、可购买、可持久化
 func _check_meta_growth() -> void:

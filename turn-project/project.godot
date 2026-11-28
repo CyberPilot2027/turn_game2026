@@ -1,12 +1,17 @@
 ; Engine configuration file.
-; 肉鸽增量战斗 Demo (v3.0) — Godot 4.x + GDScript
+; It's best edited using the editor UI and not directly,
+; since the parameters that go here are not all obvious.
+;
+; Format:
+;   [section] ; section goes between []
+;   param=value ; assign values to parameters
 
 config_version=5
 
 [application]
 
 config/name="Rogue Incremental Demo"
-config/description="肉鸽增量战斗原型：自动战斗 + 局内/局外成长 + Steering 高级移动 + 暂停菜单"
+config/description="肉鸽增量战斗原型：三武器攻击 + 局内/局外成长 + 精英/Boss 波次 + Steering 高级移动 + 暂停菜单"
 run/main_scene="res://scenes/main_menu.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 config/icon="res://icon.svg"
@@ -22,6 +27,10 @@ window/size/viewport_width=1280
 window/size/viewport_height=720
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
+
+[dotnet]
+
+project/assembly_name="Rogue Incremental Demo"
 
 [editor_plugins]
 

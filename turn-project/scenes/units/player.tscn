@@ -1,9 +1,13 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene load_steps=13 format=3]
 
 [ext_resource type="Script" path="res://src/units/player_unit.gd" id="1_player"]
 [ext_resource type="Script" path="res://src/units/unit_visual.gd" id="2_visual"]
 [ext_resource type="Script" path="res://src/units/steering/steering_component.gd" id="3_steer"]
 [ext_resource type="Script" path="res://src/fx/camera_shake.gd" id="4_shake"]
+[ext_resource type="Script" path="res://src/weapons/weapon_manager.gd" id="5_weapons"]
+[ext_resource type="Script" path="res://src/weapons/melee_weapon.gd" id="6_melee"]
+[ext_resource type="Script" path="res://src/weapons/bow_weapon.gd" id="7_bow"]
+[ext_resource type="Script" path="res://src/weapons/laser_weapon.gd" id="8_laser"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_body"]
 radius = 17.0
@@ -77,3 +81,15 @@ separation_strength = 70.0
 position_smoothing_enabled = true
 position_smoothing_speed = 6.0
 script = ExtResource("4_shake")
+
+[node name="WeaponManager" type="Node" parent="."]
+script = ExtResource("5_weapons")
+
+[node name="MeleeWeapon" type="Node2D" parent="WeaponManager"]
+script = ExtResource("6_melee")
+
+[node name="BowWeapon" type="Node2D" parent="WeaponManager"]
+script = ExtResource("7_bow")
+
+[node name="LaserWeapon" type="Node2D" parent="WeaponManager"]
+script = ExtResource("8_laser")

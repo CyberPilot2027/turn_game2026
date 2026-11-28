@@ -24,12 +24,14 @@ static func upgrades() -> Array:
 			_upgrades = parsed.get("upgrades", [])
 	return _upgrades
 
-## 按 wave 权重随机抽一个敌人原型
+## 按 wave 权重随机抽一个敌人原型（精英/Boss 不参与随机池，由波次系统单独投放）
 static func roll_enemy(wave: int) -> Dictionary:
 	var pool: Array[Dictionary] = []
 	var total_weight := 0.0
 	for id in enemies().keys():
 		var d: Dictionary = enemies()[id]
+		if String(d.get("rank", "minion")) != "minion":
+			continue
 		if int(d.get("min_wave", 1)) > wave:
 			continue
 		pool.append(d)
@@ -42,6 +44,14 @@ static func roll_enemy(wave: int) -> Dictionary:
 		if pick <= 0.0:
 			return d
 	return pool[pool.size() - 1]
+
+## 按阶级取敌人原型（minion / elite / boss）
+static func rank_config(rank: String) -> Dictionary:
+	for id in enemies().keys():
+		var d: Dictionary = enemies()[id]
+		if String(d.get("rank", "minion")) == rank:
+			return d
+	return {}
 
 ## 抽取 count 个互不重复、且已按 wave 解锁的升级选项
 static func roll_upgrades(wave: int, count: int) -> Array:

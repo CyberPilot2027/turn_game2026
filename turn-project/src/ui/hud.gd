@@ -1,5 +1,5 @@
 extends CanvasLayer
-## HUD：生命 / 波次 / 金币 / 灵魂 / 敌人数量 / 自动战斗状态 + 波次横幅
+## HUD：生命 / 波次(类型) / 金币 / 灵魂 / 敌人数量 / 自动战斗 / 当前武器 + 波次横幅
 
 @onready var hp_bar: ProgressBar = $TopLeft/Panel/VBox/HPBar
 @onready var hp_label: Label = $TopLeft/Panel/VBox/HPLabel
@@ -8,6 +8,7 @@ extends CanvasLayer
 @onready var soul_label: Label = $TopLeft/Panel/VBox/SoulLabel
 @onready var enemy_label: Label = $TopLeft/Panel/VBox/EnemyLabel
 @onready var auto_label: Label = $TopLeft/Panel/VBox/AutoLabel
+@onready var weapon_label: Label = $TopLeft/Panel/VBox/WeaponLabel
 @onready var banner: Label = $Banner
 @onready var tips: Label = $Tips
 
@@ -24,8 +25,9 @@ func _ready() -> void:
 	wave_label.text = "波次 1"
 	enemy_label.text = "场上敌人 0"
 	auto_label.text = "自动战斗: 关 (F)"
+	weapon_label.text = "武器 刀 · 近战 (右键)"
 	banner.modulate.a = 0.0
-	tips.text = "WASD 移动　Shift 冲刺　F 自动战斗　1/2/3 购买升级　ESC 暂停"
+	tips.text = "WASD 移动　左键攻击　右键/Q 换武器　Shift 冲刺　F 自动战斗　1/2/3 升级　ESC 暂停"
 
 func bind_player(p: PlayerUnit) -> void:
 	player = p
@@ -33,6 +35,9 @@ func bind_player(p: PlayerUnit) -> void:
 		hp_bar.max_value = float(player.max_hp)
 		hp_bar.value = float(player.current_hp)
 		_set_auto_label(player.auto_battle)
+		if not player.weapon_changed.is_connected(_on_weapon_changed):
+			player.weapon_changed.connect(_on_weapon_changed)
+		_on_weapon_changed(player.current_weapon())
 
 func _process(delta: float) -> void:
 	if player and is_instance_valid(player):
@@ -49,8 +54,16 @@ func _process(delta: float) -> void:
 				_enemy_count += 1
 		enemy_label.text = "场上敌人 %d" % _enemy_count
 
-func set_wave(wave: int) -> void:
-	wave_label.text = "波次 %d" % wave
+func set_wave(wave: int, kind: String = "Normal") -> void:
+	var suffix := ""
+	match kind:
+		"Elite":
+			suffix = " · 精英"
+		"Boss":
+			suffix = " · BOSS"
+	wave_label.text = "波次 %d%s" % [wave, suffix]
+	wave_label.modulate = Color(1.0, 0.72, 0.35) if kind == "Elite" else (
+		Color(1.0, 0.45, 0.4) if kind == "Boss" else Color(1, 1, 1))
 
 func set_coins(coins: int) -> void:
 	coin_label.text = "金币 %d" % coins
@@ -59,6 +72,19 @@ func set_enemy_count(n: int) -> void:
 	_enemy_count = n
 	enemy_label.text = "场上敌人 %d" % n
 
+## 武器切换指示：名称 + 类型 + 对应颜色
+func _on_weapon_changed(weapon: WeaponData) -> void:
+	if weapon == null:
+		return
+	var kind_cn := "近战"
+	match weapon.weapon_type:
+		"Bow":
+			kind_cn = "中远程"
+		"Laser":
+			kind_cn = "远程"
+	weapon_label.text = "武器 %s · %s (右键/Q)" % [weapon.display_name, kind_cn]
+	weapon_label.modulate = weapon.icon_color.lightened(0.25)
+
 func _set_auto_label(enabled: bool) -> void:
 	auto_label.text = "自动战斗: %s (F)" % ("开" if enabled else "关")
 	auto_label.modulate = Color(0.5, 1.0, 0.7) if enabled else Color(0.85, 0.88, 0.95)
@@ -66,10 +92,10 @@ func _set_auto_label(enabled: bool) -> void:
 func _on_souls_changed(souls: int) -> void:
 	soul_label.text = "灵魂 %d" % souls
 
-## 波次横幅（缩放 + 渐隐）
-func show_banner(text: String) -> void:
+## 波次/精英/Boss 横幅（缩放 + 渐隐，可指定文本颜色）
+func show_banner(text: String, color: Color = Color(1, 1, 1)) -> void:
 	banner.text = text
-	banner.modulate = Color(1, 1, 1, 0)
+	banner.modulate = Color(color.r, color.g, color.b, 0.0)
 	banner.scale = Vector2(0.85, 0.85)
 	banner.pivot_offset = banner.size * 0.5
 	if _banner_tween and _banner_tween.is_valid():

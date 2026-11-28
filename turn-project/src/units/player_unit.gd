@@ -1,9 +1,13 @@
 class_name PlayerUnit
 extends UnitBase
-## 玩家单位：WASD 移动（Steering 平滑加速 + 分离 + 避障）+ 自动攻击
-## 也可按 F 切换"自动战斗"，让角色自己打，玩家专注做增量升级决策
+## 玩家单位：WASD 移动（Steering 平滑加速 + 分离 + 避障）
+## 战斗：鼠标左键用当前武器攻击（刀/弓/激光），右键或 Q 切换；F 自动战斗
+## 自动战斗沿用地基类近战，手动武器走 WeaponManager（两套互不干扰）
 
 signal auto_battle_changed(enabled: bool)
+signal weapon_changed(weapon: WeaponData)
+
+const BASE_DAMAGE := 8  ## 与 player.tscn 的 damage 初始值一致，用于换算武器加成
 
 @export var dash_speed: float = 660.0
 @export var dash_duration: float = 0.16
@@ -20,6 +24,7 @@ var _base_attack_cooldown: float = 0.8
 var _base_move_speed: float = 110.0
 
 @onready var camera: Camera2D = get_node_or_null("Camera2D")
+@onready var weapon_manager: WeaponManager = get_node_or_null("WeaponManager")
 
 func _ready() -> void:
 	# 先叠上"局外成长"，再走基类初始化（基类会用 max_hp 回满血）
@@ -29,6 +34,17 @@ func _ready() -> void:
 	super()
 	_base_attack_cooldown = attack_cooldown
 	_base_move_speed = move_speed
+	weapon_damage_bonus = damage - BASE_DAMAGE
+	if weapon_manager:
+		weapon_manager.weapon_changed.connect(_on_weapon_changed)
+	weapon_changed.emit(current_weapon())
+
+## 当前武器（HUD 绑定/测试用）
+func current_weapon() -> WeaponData:
+	return weapon_manager.get_current() if weapon_manager else null
+
+func _on_weapon_changed(weapon: WeaponData) -> void:
+	weapon_changed.emit(weapon)
 
 func _physics_process(delta: float) -> void:
 	_unit_tick(delta)
@@ -111,6 +127,7 @@ func apply_upgrade(stat: String, value: float) -> void:
 	match stat:
 		"damage":
 			damage += int(round(value))
+			weapon_damage_bonus = damage - BASE_DAMAGE
 		"attack_speed":
 			attack_rate_mult += value
 		"max_hp":

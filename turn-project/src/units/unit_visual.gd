@@ -36,6 +36,10 @@ func _draw() -> void:
 	if u.faction == "players":
 		draw_arc(Vector2.ZERO, r + 8.0, 0.0, TAU, 32, Color(0.6, 0.95, 1.0, 0.55), 2.0, true)
 
+	# 精英/Boss：外圈发光轮廓（Boss 更粗 + 旋转尖刺 + 狂暴红晕）
+	if u.is_elite or u.is_boss:
+		_draw_rank_aura(u, r)
+
 	# 转向调试可视化（UnitBase.debug_steering，或命令行 --debug-steering）
 	if u.debug_steering:
 		_draw_steering_debug(u)
@@ -53,6 +57,32 @@ func _draw_steering_debug(u: UnitBase) -> void:
 	var sc: ShapeCast2D = u.shape_cast
 	if sc:
 		draw_line(Vector2.ZERO, sc.target_position.rotated(u.facing_angle), Color(1.0, 0.9, 0.3, 0.45), 1.5)
+
+func _draw_rank_aura(u: UnitBase, r: float) -> void:
+	var t := Time.get_ticks_msec() * 0.001
+	var pulse := 1.0 + 0.035 * sin(t * 5.0)
+	var boss := u.is_boss
+	var base_col := Color(1.0, 0.24, 0.22) if boss else Color(1.0, 0.62, 0.18)
+	if u.enraged:
+		base_col = Color(1.0, 0.12, 0.10)
+		pulse += 0.03 * sin(t * 18.0)
+	# 外扩光晕 + 主轮廓（Boss 更粗）
+	draw_arc(Vector2.ZERO, r * 1.30 * pulse, 0.0, TAU, 56,
+		Color(base_col.r, base_col.g, base_col.b, 0.26), 10.0 if boss else 6.0, true)
+	draw_arc(Vector2.ZERO, r * 1.22 * pulse, 0.0, TAU, 56,
+		Color(base_col.r, base_col.g, base_col.b, 0.9), 5.0 if boss else 3.0, true)
+	if boss:
+		# Boss：环绕旋转尖刺
+		for i in 10:
+			var a: float = t * 1.2 + float(i) * TAU / 10.0
+			var p0 := Vector2(cos(a), sin(a)) * (r * 1.30)
+			var p1 := Vector2(cos(a), sin(a)) * (r * 1.58)
+			draw_line(p0, p1, Color(base_col.r, base_col.g, base_col.b, 0.55), 3.0)
+	else:
+		# 精英：四颗环绕光点
+		for i in 4:
+			var a: float = t * 0.9 + float(i) * TAU * 0.25
+			draw_circle(Vector2(cos(a), sin(a)) * (r * 1.34), 3.0, Color(1.0, 0.9, 0.55, 0.85))
 
 func _shape_points(kind: String, r: float) -> PackedVector2Array:
 	match kind:

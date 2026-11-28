@@ -51,6 +51,7 @@ func _setup_input_map() -> void:
 	_add_action("upgrade_1", [KEY_1])
 	_add_action("upgrade_2", [KEY_2])
 	_add_action("upgrade_3", [KEY_3])
+	_add_action("weapon_switch", [KEY_Q, KEY_TAB])
 	# 手柄 Start 也能暂停（文档 6.7 手柄支持）
 	_add_joy_button("toggle_pause", JOY_BUTTON_START)
 

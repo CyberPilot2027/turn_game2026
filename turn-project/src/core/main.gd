@@ -12,6 +12,8 @@ const OBSTACLE_SCENE := preload("res://scenes/world/obstacle.tscn")
 @export var wave_break_time := 4.0
 @export var max_alive := 46
 @export var obstacle_count := 16
+@export var elite_every := 3   ## 每 3 波出精英（第 3/6/9... 波）
+@export var boss_every := 5    ## 每 5 波出 Boss（第 5/10/15... 波）
 
 @onready var units_root: Node2D = $Units
 @onready var pickups_root: Node2D = $Pickups
@@ -27,6 +29,7 @@ const OBSTACLE_SCENE := preload("res://scenes/world/obstacle.tscn")
 
 var player: PlayerUnit = null
 var wave: int = 1
+var wave_kind: String = "Normal"
 var pending_spawns: int = 0
 var wave_running: bool = false
 var run_over: bool = false
@@ -45,7 +48,7 @@ func _ready() -> void:
 	pause_manager.pause_menu = pause_menu
 
 	hud.bind_player(player)
-	hud.set_wave(wave)
+	hud.set_wave(wave, wave_kind)
 	queue_redraw()
 	start_wave()
 
@@ -135,15 +138,44 @@ func _spawn_player() -> void:
 # 波次流程
 # ============================================================
 func start_wave() -> void:
+	wave_kind = wave_kind_for(wave)
 	wave_running = true
-	pending_spawns = _wave_size(wave)
+	pending_spawns = _pending_spawns_for(wave_kind, wave)
 	GameManager.set_wave(wave)
-	hud.set_wave(wave)
-	hud.show_banner("第 %d 波" % wave)
+	hud.set_wave(wave, wave_kind)
+	match wave_kind:
+		"Boss":
+			hud.show_banner("第 %d 波 · ⚠ BOSS" % wave, Color(1.0, 0.48, 0.42))
+		"Elite":
+			hud.show_banner("第 %d 波 · ⚠ 精英" % wave, Color(1.0, 0.74, 0.34))
+		_:
+			hud.show_banner("第 %d 波" % wave)
 	SfxManager.play("wave", 0.04, -8.0)
 	upgrade_panel.set_wave(wave)
 	spawn_timer.wait_time = maxf(0.15, 0.72 - float(wave) * 0.024)
 	spawn_timer.start()
+	# 精英/Boss 在开波瞬间登场（压迫感），小怪仍按计时器逐步刷出
+	if wave_kind == "Boss":
+		_spawn_rank("boss", 1)
+	elif wave_kind == "Elite":
+		_spawn_rank("elite", randi_range(1, 2))
+
+## 波次类型：Boss 优先于精英（如第 15 波同时满足 3 与 5，出 Boss）
+func wave_kind_for(w: int) -> String:
+	if boss_every > 0 and w % boss_every == 0:
+		return "Boss"
+	if elite_every > 0 and w % elite_every == 0:
+		return "Elite"
+	return "Normal"
+
+func _pending_spawns_for(kind: String, w: int) -> int:
+	match kind:
+		"Boss":
+			return 2  # Boss + 2 个护卫
+		"Elite":
+			return maxi(3, int(round(float(_wave_size(w)) * 0.6)))
+		_:
+			return _wave_size(w)
 
 func _wave_size(w: int) -> int:
 	return clampi(4 + w * 2, 4, 44)
@@ -168,10 +200,32 @@ func _spawn_enemy() -> void:
 	var data: Dictionary = GameData.roll_enemy(wave)
 	if data.is_empty():
 		return
-	var scale_hp: float = 1.0 + float(wave - 1) * 0.16
+	_spawn_from_data(data)
+
+## 投放精英/Boss：登场横幅 + 镜头震动（奖励与狂暴分别在 _on_enemy_died / UnitBase 中）
+func _spawn_rank(rank: String, count: int) -> void:
+	var data: Dictionary = GameData.rank_config(rank)
+	if data.is_empty():
+		push_warning("找不到阶级敌人配置: %s" % rank)
+		return
+	for _i in count:
+		var e := _spawn_from_data(data)
+		if e == null:
+			continue
+		var label := "BOSS" if e.is_boss else "精英"
+		hud.show_banner("⚠ %s %s 出现！" % [label, e.display_name], e.body_color)
+		CameraShake.add_trauma(0.5 if e.is_boss else 0.18)
+		SfxManager.play("wave", 0.03, -3.0)
+
+## 统一按 JSON 原型生成敌人（小怪/精英/Boss 共用）
+## 属性必须在 add_child 前写入：_ready() 会据此初始化碰撞/外观/血条/Steering
+func _spawn_from_data(data: Dictionary) -> UnitBase:
+	var rank := String(data.get("rank", "minion"))
+	var is_rank := rank != "minion"
+	var hp_growth := 0.22 if is_rank else 0.16
+	var scale_hp: float = 1.0 + float(wave - 1) * hp_growth
 	var scale_dmg: float = 1.0 + float(wave - 1) * 0.09
 	var e: UnitBase = ENEMY_SCENE.instantiate()
-	# 必须在 add_child 之前写入：_ready() 会据此初始化碰撞/外观/Steering
 	e.max_hp = int(round(float(data.get("max_hp", 26)) * scale_hp))
 	e.damage = int(round(float(data.get("damage", 5)) * scale_dmg))
 	e.move_speed = float(data.get("speed", 95.0)) \
@@ -182,20 +236,25 @@ func _spawn_enemy() -> void:
 	e.body_radius = float(data.get("body_radius", 14.0))
 	e.behavior = String(data.get("behavior", "melee"))
 	e.preferred_distance = float(data.get("preferred_distance", 0.0))
-	e.coin_value = int(data.get("coin_value", 2))
+	var coin_mult := 4 if rank == "boss" else (2 if rank == "elite" else 1)
+	e.coin_value = int(data.get("coin_value", 2)) * coin_mult
 	e.body_color = Color(String(data.get("color", "#e0574c")))
 	e.shape_kind = String(data.get("shape", "circle"))
+	e.is_elite = rank == "elite"
+	e.is_boss = rank == "boss"
+	e.display_name = String(data.get("name", ""))
 	e.detect_range = 2600.0
 	units_root.add_child(e)
-	e.global_position = _pick_spawn_point()
+	e.global_position = _pick_spawn_point(560.0, 780.0) if is_rank else _pick_spawn_point()
 	e.died.connect(_on_enemy_died)
+	return e
 
-func _pick_spawn_point() -> Vector2:
+func _pick_spawn_point(min_dist: float = 440.0, max_dist: float = 700.0) -> Vector2:
 	var center: Vector2 = player.global_position if (player and is_instance_valid(player)) else Vector2.ZERO
 	var half := arena_size * 0.5
 	for _attempt in 16:
 		var a := randf() * TAU
-		var p := center + Vector2(cos(a), sin(a)) * randf_range(440.0, 700.0)
+		var p := center + Vector2(cos(a), sin(a)) * randf_range(min_dist, max_dist)
 		p.x = clampf(p.x, -half.x + 90.0, half.x - 90.0)
 		p.y = clampf(p.y, -half.y + 90.0, half.y - 90.0)
 		if _is_free_point(p):
@@ -226,8 +285,18 @@ func _check_wave_clear() -> void:
 		return
 	wave_running = false
 	var bonus := 3 + wave
+	match wave_kind:
+		"Boss":
+			bonus += 20
+		"Elite":
+			bonus += 8
 	GameManager.add_coins(bonus)
-	hud.show_banner("第 %d 波清空　+%d 金币" % [wave, bonus])
+	var label := "第 %d 波清空" % wave
+	if wave_kind == "Boss":
+		label = "BOSS 波清空"
+	elif wave_kind == "Elite":
+		label = "精英波清空"
+	hud.show_banner("%s　+%d 金币" % [label, bonus])
 	SfxManager.play("coin", 0.05, -6.0)
 	break_timer.wait_time = wave_break_time
 	break_timer.start()
@@ -238,6 +307,16 @@ func _on_break_over() -> void:
 	wave += 1
 	start_wave()
 
+## 调试/自动化测试：立刻切到指定波次（跳过清场判定与间歇倒计时）
+func debug_start_wave(target_wave: int) -> void:
+	if run_over:
+		return
+	wave = maxi(1, target_wave)
+	spawn_timer.stop()
+	break_timer.stop()
+	wave_running = false
+	start_wave()
+
 # ============================================================
 # 死亡 / 掉落 / 拾取
 # ============================================================
@@ -245,12 +324,21 @@ func _on_enemy_died(unit: UnitBase) -> void:
 	GameManager.register_kill()
 	CameraShake.add_trauma(0.07)
 	var drops := clampi(int(round(float(unit.coin_value) * 0.5)), 1, 3)
+	if unit.is_elite:
+		drops = 4
+	elif unit.is_boss:
+		drops = 8
 	var per := maxi(1, int(round(float(unit.coin_value) / float(drops))))
 	for _i in drops:
 		var p := PICKUP_SCENE.instantiate()
 		p.value = per
 		p.position = unit.global_position + Vector2(randf_range(-16.0, 16.0), randf_range(-16.0, 16.0))
 		pickups_root.add_child(p)
+	if unit.is_boss:
+		hud.show_banner("BOSS 已击杀！", Color(1.0, 0.85, 0.4))
+		SfxManager.play("wave", 0.02, 0.0)
+	elif unit.is_elite:
+		hud.show_banner("精英已击杀", Color(1.0, 0.8, 0.42))
 	call_deferred("_check_wave_clear")
 
 # ============================================================

@@ -2,6 +2,7 @@
   "grunt": {
     "id": "grunt",
     "name": "啃噬者",
+    "rank": "minion",
     "max_hp": 26,
     "damage": 5,
     "speed": 98.0,
@@ -19,6 +20,7 @@
   "skirmisher": {
     "id": "skirmisher",
     "name": "疾掠者",
+    "rank": "minion",
     "max_hp": 18,
     "damage": 4,
     "speed": 156.0,
@@ -36,6 +38,7 @@
   "spitter": {
     "id": "spitter",
     "name": "刃射手",
+    "rank": "minion",
     "max_hp": 34,
     "damage": 8,
     "speed": 86.0,
@@ -53,6 +56,7 @@
   "brute": {
     "id": "brute",
     "name": "重甲兽",
+    "rank": "minion",
     "max_hp": 92,
     "damage": 14,
     "speed": 62.0,
@@ -66,5 +70,41 @@
     "coin_value": 6,
     "min_wave": 4,
     "weight": 4.0
+  },
+  "elite": {
+    "id": "elite",
+    "name": "碎裂督军",
+    "rank": "elite",
+    "max_hp": 150,
+    "damage": 12,
+    "speed": 132.0,
+    "attack_range": 52.0,
+    "attack_cooldown": 0.95,
+    "body_radius": 28.0,
+    "color": "#ff8c2b",
+    "shape": "diamond",
+    "behavior": "melee",
+    "preferred_distance": 0.0,
+    "coin_value": 12,
+    "min_wave": 1,
+    "weight": 0.0
+  },
+  "boss": {
+    "id": "boss",
+    "name": "深渊暴君",
+    "rank": "boss",
+    "max_hp": 460,
+    "damage": 18,
+    "speed": 82.0,
+    "attack_range": 84.0,
+    "attack_cooldown": 1.25,
+    "body_radius": 50.0,
+    "color": "#d62f3f",
+    "shape": "triangle",
+    "behavior": "melee",
+    "preferred_distance": 0.0,
+    "coin_value": 40,
+    "min_wave": 1,
+    "weight": 0.0
   }
 }

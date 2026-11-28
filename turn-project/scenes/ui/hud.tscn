@@ -95,6 +95,12 @@ theme_override_colors/font_color = Color(0.85, 0.88, 0.95, 1)
 theme_override_font_sizes/font_size = 14
 text = "自动战斗: 关 (F)"
 
+[node name="WeaponLabel" type="Label" parent="TopLeft/Panel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.82, 0.88, 1, 1)
+theme_override_font_sizes/font_size = 14
+text = "武器 刀 · 近战 (右键)"
+
 [node name="Banner" type="Label" parent="."]
 anchor_left = 0.5
 anchor_right = 0.5
@@ -121,4 +127,4 @@ offset_bottom = -14.0
 grow_vertical = 0
 theme_override_colors/font_color = Color(0.55, 0.62, 0.72, 1)
 theme_override_font_sizes/font_size = 13
-text = "WASD 移动　Shift 冲刺　F 自动战斗　1/2/3 购买升级　ESC 暂停"
+text = "WASD 移动　左键攻击　右键/Q 换武器　Shift 冲刺　F 自动战斗　1/2/3 升级　ESC 暂停"
