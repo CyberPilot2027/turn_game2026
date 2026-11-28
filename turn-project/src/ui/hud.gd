@@ -16,6 +16,8 @@ var player: PlayerUnit = null
 var _count_accum: float = 0.0
 var _enemy_count: int = 0
 var _banner_tween: Tween = null
+var _weapon_index: int = -1
+var _weapon_interval: float = -1.0
 
 func _ready() -> void:
 	GameManager.souls_changed.connect(_on_souls_changed)
@@ -45,6 +47,7 @@ func _process(delta: float) -> void:
 		hp_bar.value = float(player.current_hp)
 		hp_label.text = "生命 %d / %d" % [player.current_hp, player.max_hp]
 		_set_auto_label(player.auto_battle)
+		_refresh_weapon_text()
 	_count_accum += delta
 	if _count_accum >= 0.25:
 		_count_accum = 0.0
@@ -72,18 +75,36 @@ func set_enemy_count(n: int) -> void:
 	_enemy_count = n
 	enemy_label.text = "场上敌人 %d" % n
 
-## 武器切换指示：名称 + 类型 + 对应颜色
-func _on_weapon_changed(weapon: WeaponData) -> void:
-	if weapon == null:
+## 武器切换指示：名称 + 类型 + 实际伤害/攻击间隔（攻速升级后无需切枪也会刷新）
+func _on_weapon_changed(_weapon: WeaponData) -> void:
+	_refresh_weapon_text(true)
+
+func _refresh_weapon_text(force: bool = false) -> void:
+	if player == null or not is_instance_valid(player):
 		return
-	var kind_cn := "近战"
-	match weapon.weapon_type:
+	var wm: WeaponManager = player.weapon_manager
+	if wm == null:
+		return
+	var interval := wm.current_interval()
+	if not force and wm.current_index == _weapon_index and absf(interval - _weapon_interval) < 0.001:
+		return
+	var w := wm.get_current()
+	if w == null:
+		return
+	_weapon_index = wm.current_index
+	_weapon_interval = interval
+	weapon_label.text = "武器 %s · %s · %d 伤害 / %.2fs (右键/Q)" % [
+		w.display_name, _kind_cn(w.weapon_type), player.weapon_damage_for(w.damage), interval]
+	weapon_label.modulate = w.icon_color.lightened(0.25)
+
+func _kind_cn(weapon_type: String) -> String:
+	match weapon_type:
 		"Bow":
-			kind_cn = "中远程"
+			return "中远程"
 		"Laser":
-			kind_cn = "远程"
-	weapon_label.text = "武器 %s · %s (右键/Q)" % [weapon.display_name, kind_cn]
-	weapon_label.modulate = weapon.icon_color.lightened(0.25)
+			return "远程"
+		_:
+			return "近战"
 
 func _set_auto_label(enabled: bool) -> void:
 	auto_label.text = "自动战斗: %s (F)" % ("开" if enabled else "关")

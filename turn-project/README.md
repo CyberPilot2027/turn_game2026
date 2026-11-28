@@ -3,6 +3,7 @@
 Godot 4.x + GDScript 实现的**肉鸽（roguelike）× 增量（incremental）**战斗原型：
 波次战斗 + 局内/局外双层成长 + Steering 高级移动 + 分层状态机 + 暂停/结算流程 +
 **左键三武器攻击（刀 / 弓 / 激光）** + **每 3 波精英、每 5 波 Boss**。
+`F` 自动战斗复用同一套武器与冷却（自动索敌，不会比手动打得更快）。
 **无任何外部美术与音频素材**：所有图形用 `_draw()` 程序化绘制，音效用 16bit PCM 运行时合成。
 
 ---
@@ -55,7 +56,7 @@ powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode export   # �
 | **鼠标左键** | 朝鼠标方向用**当前武器**攻击（激光可按住连发） |
 | **鼠标右键** / `Q` | 循环切换武器：刀 → 弓 → 激光 → 刀 |
 | `Shift` | 冲刺（短距高速位移，带冷却） |
-| `F` | 切换**自动战斗**（角色自行索敌、追击、近战攻击） |
+| `F` | 切换**自动战斗**（自动索敌，用当前武器开火；冷却与手动一致） |
 | `1` / `2` / `3` | 购买第 1/2/3 张局内升级卡（也可鼠标点击） |
 | `ESC` | 暂停 / 继续（暂停菜单内可继续、重开、回主菜单、退出） |
 | 手柄 `Start` | 暂停 / 继续（等效 ESC） |
@@ -112,8 +113,12 @@ powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode export   # �
 
 - 三把武器是三个 `.tres`（`src/weapons/data/`），改数值不用动代码
 - 实际伤害 = 武器基础伤害 + `weapon_damage_bonus`（局内「磨砺利刃」与局外攻击等级带来的玩家攻击成长）
-- 命中统一走 `UnitBase.strike()`，因此**暴击、吸血、伤害数字、受击白闪**与自动攻击完全一致
-- HUD 显示当前武器名/类型，并随 `icon_color` 变色；切枪会清空冷却并弹出武器名
+- 命中统一走 `UnitBase.strike()`，因此**暴击、吸血、伤害数字、受击白闪**对左键与自动战斗完全一致
+- **`F` 自动战斗复用同一套武器与冷却**：`WeaponManager.auto_fire = true` 后自动瞄准最近目标（射程内才开火），
+  不会出现"自动比手动打得快"；自动战斗不会自动切枪，想用弓/激光风筝就先右键切好再按 `F`
+- 攻速升级只加 `player.attack_rate_mult`，三把武器同时变快（`current_interval()`，下限 0.06s）
+- `WeaponManager.suppressed = true` 是硬闸：全屏 UI 打开时鼠标与自动战斗都不再开火（暂停本身已冻结输入）
+- HUD 显示当前武器名/类型/实际伤害/攻击间隔，并随 `icon_color` 变色；切枪会清空冷却并弹出武器名
 
 ### 局内成长（一次性，用本局金币）
 - 卡池：`data/upgrades.json`（10 张：伤害、攻速、生命、移速、暴击、吸血、护甲、回复、治疗、冲刺冷却）
@@ -145,12 +150,12 @@ src/
   core/game_data.gd          JSON 载入、按波次权重抽敌人、按阶级取精英/Boss、抽升级卡
   core/main.gd               波次调度（普通/精英/Boss）、刷怪、掉落、升级购买、结算
   units/unit_base.gd         单位基类：HP/护甲/暴击/吸血/感知/攻击/阶级外观/Boss 狂暴/FX
-  units/player_unit.gd       玩家：WASD + Steering + 冲刺 + 自动战斗 + 局内升级 + 武器加成
+  units/player_unit.gd       玩家：WASD + Steering + 冲刺 + 自动战斗（当前武器）+ 局内升级 + 武器加成
   units/unit_visual.gd       程序化外观（圆/方/菱形/三角 + 朝向指示 + 精英/Boss 光环）
   units/unit_state_machine.gd + states/    HFSM：Idle/Chase/Attack/Flee/Reposition
   units/steering/steering_component.gd     Seek/Flee/Separation/Avoidance/Orbit/Wander
   weapons/weapon_data.gd     武器 Resource（类型/伤害/射程/间隔/连发/颜色）
-  weapons/weapon_manager.gd  挂玩家：左键攻击、右键/Q 切枪、激光按住连发、冷却
+  weapons/weapon_manager.gd  挂玩家：左键攻击、右键/Q 切枪、激光按住连发、F 自动索敌、suppressed 禁火
   weapons/melee_weapon.gd    刀：扇形范围瞬时判定（可多目标）
   weapons/bow_weapon.gd      弓：发射 Arrow 投射物
   weapons/laser_weapon.gd    激光：空间射线查询 + 渐隐特效
@@ -206,11 +211,11 @@ export_presets.cfg        Windows Desktop 导出预设（单文件 + 内嵌 pck�
 | 步骤 | 操作 | 预期 |
 |---|---|---|
 | 1 | 按 `F5`（运行项目） | 进入主菜单（`main_menu.tscn`） |
-| 2 | 点"开始游戏" | 进入 `main.tscn`，角色出现在竞技场中央，HUD 显示"波次 1"与"武器 刀 · 近战" |
+| 2 | 点"开始游戏" | 进入 `main.tscn`，角色出现在竞技场中央，HUD 显示"波次 1"与"武器 刀 · 近战 · 35 伤害 / 0.60s"（数值含本机局外加成） |
 | 3 | `WASD` 移动、`Shift` 冲刺 | 平滑加速、分离、绕开障碍；冲刺有冷却 |
-| 4 | 鼠标左键攻击，右键 / `Q` 切换武器 | 刀：扇形斩击弧；弓：箭矢飞出并在命中处掉血；激光：瞬发青色射线（0.08s 渐隐）。HUD 武器名/颜色随之变化 |
+| 4 | 鼠标左键攻击，右键 / `Q` 切换武器 | 刀：扇形斩击弧；弓：箭矢飞出并在命中处掉血；激光：瞬发青色射线（0.08s 渐隐）。HUD 武器名/伤害/间隔随之变化 |
 | 5 | 按住左键用激光 | 每 0.15s 连发一条射线（弓/刀按住不会连发） |
-| 6 | 按 `F` 开自动战斗 | 角色自行索敌、追击、近战攻击，弹出伤害数字并掉金币 |
+| 6 | 按 `F` 开自动战斗 | 角色自行索敌、追击，并用**当前武器**开火（切枪后立刻换招）；伤害数字与手动一致 |
 | 7 | 按 `1/2/3`（或点卡片）买升级 | 金币减少、对应属性变化、三张卡重 roll；后续武器伤害同步提高 |
 | 8 | 挂机到第 3 波 | 橙色发光精英「碎裂督军」登场，带名字与 110×12 常驻血条 |
 | 9 | 挂机到第 5 波 | 红色发光 Boss「深渊暴君」+ 2 护卫；打到半血会泛红狂暴（提速、攻速提升） |
@@ -237,7 +242,8 @@ export_presets.cfg        Windows Desktop 导出预设（单文件 + 内嵌 pck�
 
 会自动：加载战场 → 暂停/恢复 → 三武器切换 + 三种攻击命中木桩 → 相机震动 →
 购买升级 → 强制进入第 3 波（精英）→ 强制进入第 5 波（Boss）+ 半血狂暴 →
-开自动战斗 → 死亡触发结算 → 校验局外灵魂购买 → 退出（exit code 0）。
+自动战斗（`suppressed` 禁火 + 当前武器开火 + 与手动共用冷却）→
+死亡触发结算 → 校验局外灵魂购买 → 退出（exit code 0）。
 
 > 跳波使用 `main.gd::debug_start_wave(n)`（仅供调试/测试：停表、清空 pending、立即开波），
 > 正常游玩仍由"清空全场 → 4s 间歇 → wave+1"推进。
@@ -250,13 +256,15 @@ Get-Content "$env:APPDATA\Godot\app_userdata\Rogue Incremental Demo\smoke_log.tx
 ```
 
 已通过的行为（实测数据，武器伤害会随本机存档的攻击等级提高）：
-- 武器循环：`刀(Melee) → 弓(Bow) → 激光(Laser) → 刀`，HUD 标签同步为「武器 刀 · 近战 (右键/Q)」
+- 武器循环：`刀(Melee) → 弓(Bow) → 激光(Laser) → 刀`，HUD 标签同步为「武器 刀 · 近战 · 35 伤害 / 0.60s (右键/Q)」
 - 刀 26px 命中 `15 + 攻击加成`；弓 180px 箭矢命中 `9 + 攻击加成`；激光 280px 射线命中 `5 + 攻击加成`
   （本机存档加成 +20 时实测为 `35 / 29 / 25`；新存档加成为 0，即 `15 / 9 / 5`）
+- 自动战斗：`suppressed=true` 时 `try_attack_at` 被拒、木桩 0 伤害；`auto_fire=true` 时自动开火一次造成 35（刀），
+  随后手动攻击被同一冷却拒绝（共用冷却）
 - 波次规则：`1:Normal  3:Elite  5:Boss  6:Elite  10:Boss  15:Boss`
 - 精英波：第 3 波生成 1~2 只「碎裂督军」，半径 28、HP 216/216、血条 `110×12` 可见、名字可见、金币 24
 - Boss 波：第 5 波「深渊暴君」+ 2 护卫，半径 50、HP 865；打到 389 触发狂暴（速度约 ×1.5、攻速倍率 1.00→1.35、本体泛红），血条 `180×16`、`max=865`
-- 第 1 波 6 只啃噬者，自动战斗可清空；测试中强制推进到第 5 波后约 15s 阵亡结算
+- 自动战斗开启后 2 秒内击杀 4 只（kills `0→4`）；约 12s 被第 5 波 Boss 围攻阵亡并进入结算
 - 金币掉落/吸附、清波奖励、升级购买与属性生效（伤害/生命/攻速等）
 - 暂停 → 恢复、死亡 → `run_summary.visible = true` → 结算文本正确
 - `finish_run` 灵魂入账 → `buy_meta` 购买成功 → `meta_save.cfg` 落盘，**跨进程重开仍生效**
@@ -272,6 +280,9 @@ Get-Content "$env:APPDATA\Godot\app_userdata\Rogue Incremental Demo\smoke_log.tx
 | 玩家手感 | `player_unit.gd::_base_move_speed`、`scenes/units/player.tscn`（HP/伤害/射程/冷却）、`SteeringComponent` 的加速度与分离参数 |
 | 武器数值 | `src/weapons/data/knife.tres` / `bow.tres` / `laser.tres`（伤害 / 射程 / 间隔 / 连发 / 颜色） |
 | 武器伤害成长 | `player_unit.gd::BASE_DAMAGE` 与 `weapon_damage_bonus`（升级/局外攻击力自动叠加） |
+| 武器实际攻速 | `weapon_manager.gd::current_interval()`（下限 `0.06s`，攻速倍率下限 `0.25`） |
+| 自动索敌宽容度 | `weapon_manager.gd::_auto_fire_tick()` 的 `body_radius * 0.8`（太小会站着不开火，太大会隔墙锁敌） |
+| 自动战斗站位 | `player_unit.gd::_auto_direction()` 的 `current_range() * 0.78`（夹在 26~260px） |
 | 波次类型频率 | `main.gd::elite_every` / `boss_every`（默认 3 / 5） |
 | 精英 / Boss 属性 | `data/enemies.json` 的 `elite` / `boss` 条目（`rank` 必须保持 `elite` / `boss`，否则会进随机池） |
 | 精英 / Boss 成长 | `main.gd::_spawn_from_data` 的 `hp_growth`（精英/Boss 0.22，小怪 0.16） |
@@ -292,10 +303,9 @@ Get-Content "$env:APPDATA\Godot\app_userdata\Rogue Incremental Demo\smoke_log.tx
 - 障碍物为静态散布，敌人避障用 ShapeCast 前方探测，未做完整寻路（够用但会有绕行迟滞）
 - 掉落物只被玩家吸附；不捡的金币 30s 后消失
 - 敌我感知每 0.15s 才刷新一次靶子（性能考虑）
-- **自动战斗与手动武器是两套结算**：`F` 自动战斗沿用基类近战（`player.damage`），
-  鼠标武器走 `WeaponManager`（武器基础伤害 + 攻击加成）。两者共享 `strike()` 的暴击/吸血，
-  但自动战斗不会自动切武器；若想统一，可把 `_try_auto_attack()` 改为调用
-  `weapon_manager.try_attack_at(target.global_position)`
+- **自动战斗不会自动切武器**：`F` 后仍使用当前武器（刀贴脸，弓/激光在 `current_range*0.78` 处停步），
+  想远程风筝要先右键切好；`WeaponManager.suppressed` 为全屏 UI 预留硬闸，暂停本身已靠
+  `get_tree().paused` 冻结 `_physics_process` 与输入，所以当前无需额外置位
 - **激光不用 RayCast2D 节点**：`RayCast2D.force_raycast_update()` 在非物理帧会使用上一物理帧的变换，
   鼠标点击时容易漏检；改为 `PhysicsRayQueryParameters2D` 直接查询（`mask=6`，排除玩家自身，
   起点从身体边缘外开始）。视觉上仍是瞬发射线 + 0.08s 渐隐

@@ -145,8 +145,7 @@ func _actions() -> void:
 	# 打开自动战斗，让角色自己跑，观察波次推进
 	if _step == 7 and not _did_auto_battle:
 		_did_auto_battle = true
-		main.get("player").set_auto_battle(true)
-		note("自动战斗已开启")
+		_check_auto_battle()
 	# 同型敌人速度浮动 ±8% 验证（按 行为/碰撞半径/攻击距离 归组当作"同型"代理）
 	if _step % 5 == 0 and not _did_speed_check:
 		_did_speed_check = _check_speed_variance()
@@ -295,6 +294,39 @@ func _clear_shot_target(p: Node2D, dist: float) -> Vector2:
 		if hit.is_empty() and bool(main.call("_is_free_point", target)):
 			return target
 	return p.global_position + Vector2(dist, 0)
+
+# ------------------------------------------------------------
+# 自动战斗（F）：与手动共用 WeaponManager 冷却 + 当前武器，suppressed 时禁火
+# ------------------------------------------------------------
+func _check_auto_battle() -> void:
+	var p: PlayerUnit = main.get("player")
+	var wm: WeaponManager = p.weapon_manager
+	if wm == null:
+		note("自动战斗: FAIL 未找到 WeaponManager")
+		return
+	wm.select_weapon(0)  # 刀：瞬时判定，便于确定性验证
+	var dummy := _spawn_dummy(p.global_position + Vector2(26, 0), 500)
+	p.target = dummy
+	# suppressed 是硬闸：商店/结算等全屏 UI 打开时任何入口都不能开火
+	wm.suppressed = true
+	var before_block := dummy.current_hp
+	var block_allowed := wm.try_attack_at(dummy.global_position)
+	var block_dmg := before_block - dummy.current_hp
+	wm.suppressed = false
+	note("自动战斗[suppressed]: try_attack_at=%s 伤害=%d（预期 false / 0）" % [
+		"漏放" if block_allowed else "被拒", block_dmg])
+
+	# 自动开火：一次 _auto_fire_tick 应按当前武器伤害命中，且立刻进入冷却
+	p.set_auto_battle(true)
+	var before_auto := dummy.current_hp
+	wm._auto_fire_tick()
+	var auto_dmg := before_auto - dummy.current_hp
+	var manual_blocked := not wm.try_attack_at(dummy.global_position)
+	note("自动战斗[开火]: auto_fire=%s 武器=%s 间隔=%.2fs 射程=%.0fpx 伤害=%d（基础 15 + 加成 %d）与手动共用冷却=%s" % [
+		str(wm.auto_fire), wm.get_current().display_name, wm.current_interval(), wm.current_range(),
+		auto_dmg, p.weapon_damage_bonus, str(manual_blocked)])
+	note("自动战斗已开启（当前武器自动索敌）")
+	dummy.queue_free()
 
 # ------------------------------------------------------------
 # 精英波 / Boss 波

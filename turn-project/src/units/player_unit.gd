@@ -1,8 +1,8 @@
 class_name PlayerUnit
 extends UnitBase
 ## 玩家单位：WASD 移动（Steering 平滑加速 + 分离 + 避障）
-## 战斗：鼠标左键用当前武器攻击（刀/弓/激光），右键或 Q 切换；F 自动战斗
-## 自动战斗沿用地基类近战，手动武器走 WeaponManager（两套互不干扰）
+## 战斗：鼠标左键用当前武器攻击（刀/弓/激光），右键或 Q 切换
+## F 自动战斗：WeaponManager 自动索敌并用当前武器开火（冷却与手动一致）
 
 signal auto_battle_changed(enabled: bool)
 signal weapon_changed(weapon: WeaponData)
@@ -37,6 +37,7 @@ func _ready() -> void:
 	weapon_damage_bonus = damage - BASE_DAMAGE
 	if weapon_manager:
 		weapon_manager.weapon_changed.connect(_on_weapon_changed)
+		weapon_manager.auto_fire = auto_battle
 	weapon_changed.emit(current_weapon())
 
 ## 当前武器（HUD 绑定/测试用）
@@ -73,6 +74,12 @@ func _physics_process(delta: float) -> void:
 	if dir.length() > 0.1:
 		facing_angle = dir.angle()
 
+	# 手动瞄准：面向鼠标（自动战斗时由 WeaponManager 瞄准当前目标）
+	if weapon_manager != null and not auto_battle and not weapon_manager.suppressed:
+		var to_mouse: Vector2 = get_global_mouse_position() - global_position
+		if to_mouse.length() > 12.0:
+			facing_angle = to_mouse.angle()
+
 	# 期望速度 + 分离 + 避障，交给 Steering 平滑
 	var desired := dir.limit_length(1.0) * move_speed
 	if steering:
@@ -86,30 +93,20 @@ func _physics_process(delta: float) -> void:
 		velocity = desired
 	move_and_slide()
 
-	# 自动攻击：任何模式下都会攻击射程内最近目标
-	_try_auto_attack()
-
-## 自动战斗方向：进入攻击距离就停下，否则 Seek 过去
+## 自动战斗方向：进入当前武器射程就停下，否则 Seek 过去
 func _auto_direction() -> Vector2:
 	if target == null or not is_instance_valid(target) or not target.alive:
 		return Vector2.ZERO
 	var to: Vector2 = target.global_position - global_position
-	if to.length() <= attack_range * 0.75:
+	# 贴身（刀）留在近处，弓/激光保持中远距离，避免自动战斗"拿弓贴脸"
+	var engage: float = attack_range * 0.75
+	if weapon_manager != null:
+		engage = clampf(weapon_manager.current_range() * 0.78, 26.0, 260.0)
+	if to.length() <= engage:
 		return Vector2.ZERO
 	if steering:
 		return steering.seek(target.global_position, global_position).normalized()
 	return to.normalized()
-
-func _try_auto_attack() -> void:
-	if not can_attack():
-		return
-	if target == null or not is_instance_valid(target) or not target.alive:
-		return
-	var to: Vector2 = target.global_position - global_position
-	if to.length() > attack_range:
-		return
-	facing_angle = to.angle()
-	perform_attack(target)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("toggle_auto"):
@@ -117,6 +114,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func set_auto_battle(enabled: bool) -> void:
 	auto_battle = enabled
+	if weapon_manager != null:
+		weapon_manager.auto_fire = enabled  # 自动索敌 + 当前武器开火，共用一套冷却
 	auto_battle_changed.emit(auto_battle)
 	SfxManager.play("ui", 0.05, -6.0)
 
