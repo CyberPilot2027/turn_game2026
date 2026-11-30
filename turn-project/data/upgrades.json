@@ -1,14 +1,14 @@
 {
   "upgrades": [
-    { "id": "damage",      "title": "磨砺利刃", "desc": "攻击力 +2",            "stat": "damage",       "value": 2.0,   "cost": 8,  "min_wave": 1, "weight": 10.0 },
-    { "id": "attack_speed","title": "疾风连击", "desc": "攻击速度 +12%",        "stat": "attack_speed", "value": 0.12,  "cost": 9,  "min_wave": 1, "weight": 9.0 },
-    { "id": "max_hp",      "title": "坚韧体魄", "desc": "生命上限 +18 并回复",  "stat": "max_hp",       "value": 18.0,  "cost": 9,  "min_wave": 1, "weight": 9.0 },
-    { "id": "speed",       "title": "轻盈步伐", "desc": "移动速度 +12",         "stat": "move_speed",   "value": 12.0,  "cost": 7,  "min_wave": 1, "weight": 8.0 },
-    { "id": "heal",        "title": "急救包",   "desc": "立即回复 40 生命",     "stat": "heal",         "value": 40.0,  "cost": 6,  "min_wave": 1, "weight": 6.0 },
-    { "id": "crit",        "title": "致命专注", "desc": "暴击率 +8%",           "stat": "crit",         "value": 0.08,  "cost": 10, "min_wave": 2, "weight": 7.0 },
-    { "id": "armor",       "title": "硬化皮肤", "desc": "受到伤害 -6%",         "stat": "armor",        "value": 0.06,  "cost": 11, "min_wave": 2, "weight": 6.0 },
-    { "id": "regen",       "title": "缓慢再生", "desc": "每秒回复 +0.6 生命",   "stat": "regen",        "value": 0.6,   "cost": 10, "min_wave": 2, "weight": 6.0 },
-    { "id": "dash",        "title": "疾影步",   "desc": "冲刺冷却 -15%",        "stat": "dash",         "value": 0.15,  "cost": 8,  "min_wave": 2, "weight": 5.0 },
-    { "id": "lifesteal",   "title": "汲取之刃", "desc": "吸血 +4%",             "stat": "lifesteal",    "value": 0.04,  "cost": 12, "min_wave": 3, "weight": 5.0 }
+    { "id": "damage",      "title": "磨砺利刃", "desc": "攻击力 +2",            "stat": "damage",       "value": 2.0,   "cost": 8,  "min_wave": 1, "weight": 10.0, "rarity": "Common" },
+    { "id": "attack_speed","title": "疾风连击", "desc": "攻击速度 +12%",        "stat": "attack_speed", "value": 0.12,  "cost": 9,  "min_wave": 1, "weight": 9.0,  "rarity": "Common" },
+    { "id": "max_hp",      "title": "坚韧体魄", "desc": "生命上限 +18 并回复",  "stat": "max_hp",       "value": 18.0,  "cost": 9,  "min_wave": 1, "weight": 9.0,  "rarity": "Common" },
+    { "id": "speed",       "title": "轻盈步伐", "desc": "移动速度 +12",         "stat": "move_speed",   "value": 12.0,  "cost": 7,  "min_wave": 1, "weight": 8.0,  "rarity": "Common" },
+    { "id": "heal",        "title": "急救包",   "desc": "立即回复 40 生命",     "stat": "heal",         "value": 40.0,  "cost": 6,  "min_wave": 1, "weight": 6.0,  "rarity": "Common" },
+    { "id": "crit",        "title": "致命专注", "desc": "暴击率 +8%",           "stat": "crit",         "value": 0.08,  "cost": 10, "min_wave": 2, "weight": 7.0,  "rarity": "Rare" },
+    { "id": "armor",       "title": "硬化皮肤", "desc": "受到伤害 -6%",         "stat": "armor",        "value": 0.06,  "cost": 11, "min_wave": 2, "weight": 6.0,  "rarity": "Common" },
+    { "id": "regen",       "title": "缓慢再生", "desc": "每秒回复 +0.6 生命",   "stat": "regen",        "value": 0.6,   "cost": 10, "min_wave": 2, "weight": 6.0,  "rarity": "Common" },
+    { "id": "dash",        "title": "疾影步",   "desc": "冲刺冷却 -15%",        "stat": "dash",         "value": 0.15,  "cost": 8,  "min_wave": 2, "weight": 5.0,  "rarity": "Common" },
+    { "id": "lifesteal",   "title": "汲取之刃", "desc": "吸血 +4%",             "stat": "lifesteal",    "value": 0.04,  "cost": 12, "min_wave": 3, "weight": 5.0,  "rarity": "Epic" }
   ]
 }

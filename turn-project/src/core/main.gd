@@ -1,6 +1,6 @@
 extends Node2D
 ## ============================================================
-## 主场景：波次生成 / 战利品掉落 / 局内升级 / 结算 / 各系统装配
+## 主场景：波次生成 / 战利品掉落 / 固定商人商店装配 / 结算 / 各系统装配
 ## ============================================================
 
 const PLAYER_SCENE := preload("res://scenes/units/player.tscn")
@@ -61,7 +61,8 @@ const ABYSS_OVERLORD_FALLBACK := {
 @onready var spawn_timer: Timer = $SpawnTimer
 @onready var break_timer: Timer = $BreakTimer
 @onready var hud: CanvasLayer = $HUD
-@onready var upgrade_panel: CanvasLayer = $UpgradePanel
+@onready var shop_ui: CanvasLayer = $ShopUI
+@onready var shop_manager: ShopManager = $ShopUI/ShopManager
 @onready var pause_manager: PauseManager = $PauseManager
 @onready var pause_menu: CanvasLayer = $PauseMenu
 @onready var run_summary: CanvasLayer = $RunSummary
@@ -83,8 +84,9 @@ func _ready() -> void:
 
 	spawn_timer.timeout.connect(_on_spawn_tick)
 	break_timer.timeout.connect(_on_break_over)
-	upgrade_panel.purchase_requested.connect(_on_purchase_requested)
 	pause_manager.pause_menu = pause_menu
+	pause_manager.shop_ui = shop_ui
+	shop_manager.bind_player(player)
 
 	hud.bind_player(player)
 	hud.set_wave(wave, wave_kind)
@@ -190,7 +192,7 @@ func start_wave() -> void:
 		_:
 			hud.show_banner("第 %d 波" % wave)
 	SfxManager.play("wave", 0.04, -8.0)
-	upgrade_panel.set_wave(wave)
+	shop_manager.on_wave_started(wave)
 	spawn_timer.wait_time = maxf(0.15, 0.72 - float(wave) * 0.024)
 	spawn_timer.start()
 	# 精英/Boss 在开波瞬间登场（压迫感），小怪仍按计时器逐步刷出
@@ -330,6 +332,7 @@ func _check_wave_clear() -> void:
 		"Elite":
 			bonus += 8
 	GameManager.add_coins(bonus)
+	shop_manager.on_wave_cleared()
 	var label := "第 %d 波清空" % wave
 	if wave_kind == "Boss":
 		label = "BOSS 波清空"
@@ -453,21 +456,6 @@ func _on_enemy_died(unit: UnitBase) -> void:
 	elif unit.is_elite:
 		hud.show_banner("精英已击杀", Color(1.0, 0.8, 0.42))
 	call_deferred("_check_wave_clear")
-
-# ============================================================
-# 局内升级
-# ============================================================
-func _on_purchase_requested(_index: int, card: Dictionary) -> void:
-	if player == null or not is_instance_valid(player) or not player.alive:
-		return
-	var cost: int = upgrade_panel.current_cost(card)
-	if not GameManager.spend_coins(cost):
-		SfxManager.play("ui", 0.2, -14.0)
-		return
-	player.apply_upgrade(String(card.get("stat", "")), float(card.get("value", 0.0)))
-	SfxManager.play("buy", 0.05, -6.0)
-	CombatFx.popup_text(units_root, player.global_position + Vector2(0, -48.0), String(card.get("title", "")), Color(0.62, 1.0, 0.8))
-	upgrade_panel.on_purchase_success()
 
 # ============================================================
 # 结算

@@ -67,6 +67,46 @@ static func roll_upgrades(wave: int, count: int) -> Array:
 		result.append(u)
 	return result
 
+## ============================================================
+## 商店 / 稀有度（v5.0）：固定商人的 3 件货物按稀有度加权抽
+## ============================================================
+const RARITY_WEIGHT := {"Common": 6.0, "Rare": 3.0, "Epic": 1.0}
+const RARITY_NAME := {"Common": "普通", "Rare": "稀有", "Epic": "史诗"}
+
+static func rarity_name(rarity: String) -> String:
+	return String(RARITY_NAME.get(rarity, "普通"))
+
+## 抽取 count 件互不重复的商店货物（按稀有度加权，越稀有越少见）
+static func roll_shop_stock(wave: int, count: int) -> Array:
+	var pool: Array = []
+	for u in upgrades():
+		if int(u.get("min_wave", 1)) <= wave:
+			pool.append(u)
+	var result: Array = []
+	while result.size() < count and not pool.is_empty():
+		var idx := _pick_weighted(pool)
+		if idx < 0:
+			break
+		result.append(pool[idx])
+		pool.remove_at(idx)
+	return result
+
+static func _pick_weighted(pool: Array) -> int:
+	var total := 0.0
+	for u in pool:
+		total += float(u.get("weight", 1.0)) * _rarity_weight(String(u.get("rarity", "Common")))
+	if total <= 0.0:
+		return -1
+	var pick := randf() * total
+	for i in pool.size():
+		pick -= float(pool[i].get("weight", 1.0)) * _rarity_weight(String(pool[i].get("rarity", "Common")))
+		if pick <= 0.0:
+			return i
+	return pool.size() - 1
+
+static func _rarity_weight(rarity: String) -> float:
+	return float(RARITY_WEIGHT.get(rarity, 1.0))
+
 static func _load_json(path: String) -> Variant:
 	if not FileAccess.file_exists(path):
 		push_error("数据文件不存在: %s" % path)

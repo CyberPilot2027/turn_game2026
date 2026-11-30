@@ -29,7 +29,7 @@ func _ready() -> void:
 	auto_label.text = "自动战斗: 关 (F)"
 	weapon_label.text = "武器 刀 · 近战 (右键)"
 	banner.modulate.a = 0.0
-	tips.text = "WASD 移动　左键攻击　右键/Q 换武器　Shift 冲刺　F 自动战斗　1/2/3 升级　ESC 暂停"
+	tips.text = "WASD 移动　左键攻击　右键/Q 换武器　Shift 冲刺　F 自动战斗　E 找商人　ESC 暂停"
 
 func bind_player(p: PlayerUnit) -> void:
 	player = p

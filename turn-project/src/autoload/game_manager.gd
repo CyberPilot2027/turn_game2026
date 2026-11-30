@@ -48,6 +48,7 @@ func _setup_input_map() -> void:
 	_add_action("toggle_pause", [KEY_ESCAPE])
 	_add_action("toggle_auto", [KEY_F])
 	_add_action("dash", [KEY_SHIFT])
+	_add_action("interact", [KEY_E])
 	_add_action("upgrade_1", [KEY_1])
 	_add_action("upgrade_2", [KEY_2])
 	_add_action("upgrade_3", [KEY_3])

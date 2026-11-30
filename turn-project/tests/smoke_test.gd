@@ -121,19 +121,22 @@ func _actions() -> void:
 	if _step == 3 and not _did_shake_check:
 		_did_shake_check = true
 		_check_camera_shake()
-	# 购买第一张升级卡
+	# 固定商人：购买第一件货物 + 付费刷新（自动验证扣费/属性/涨价曲线）
 	if _step == 4 and not _did_purchase:
 		_did_purchase = true
 		GameManager.add_coins(60)
-		var panel = main.get("upgrade_panel")
-		var card: Dictionary = panel.card_at(0)
-		note("购买前 coins=%d card=%s(%s) cost=%d" % [
-			GameManager.run_coins, String(card.get("title", "?")),
-			String(card.get("stat", "?")), panel.current_cost(card)])
-		panel._on_card_pressed(0)
-		note("购买后 coins=%d 玩家伤害=%d 已购升级=%d" % [
-			GameManager.run_coins, main.get("player").damage,
-			main.get("player").upgrades_taken])
+		var shop = main.get("shop_manager")
+		var item: Dictionary = shop.current_stock[0] if shop.current_stock.size() > 0 else {}
+		note("购买前 coins=%d 货物=%s(%s) 价格=%d 刷新价=%d" % [
+			GameManager.run_coins, String(item.get("title", "?")),
+			String(item.get("stat", "?")), shop.price_of(0), shop.get_refresh_cost()])
+		var bought: bool = shop.try_buy(0)
+		note("购买后 coins=%d ok=%s 玩家伤害=%d 已购升级=%d 已售罄=%s" % [
+			GameManager.run_coins, str(bought), main.get("player").damage,
+			main.get("player").upgrades_taken, str(shop.is_sold(0))])
+		shop.try_refresh()
+		note("刷新后 coins=%d 刷新价=%d 货物=%d 件" % [
+			GameManager.run_coins, shop.get_refresh_cost(), shop.current_stock.size()])
 	# 精英波（第 3 波）：规则判定 + 精英数量/外观/血条
 	if _step == 5 and not _did_elite_check:
 		_did_elite_check = true

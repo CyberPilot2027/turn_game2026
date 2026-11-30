@@ -57,14 +57,14 @@ powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode export   # �
 | **鼠标右键** / `Q` | 循环切换武器：刀 → 弓 → 激光 → 刀 |
 | `Shift` | 冲刺（短距高速位移，带冷却） |
 | `F` | 切换**自动战斗**（自动索敌，用当前武器开火；冷却与手动一致） |
-| `1` / `2` / `3` | 购买第 1/2/3 张局内升级卡（也可鼠标点击） |
+| `E` | 靠近固定商人时打开/关闭货摊（商店内 `1`/`2`/`3` 快捷购买，`ESC` 也可离开） |
 | `ESC` | 暂停 / 继续（暂停菜单内可继续、重开、回主菜单、退出） |
 | 手柄 `Start` | 暂停 / 继续（等效 ESC） |
 
 ## 3. 核心循环
 
 ```
-开局(wave 1) → 环形外围刷怪 → 击杀掉金币(Pickup 自动吸附) → 金币买局内升级
+开局(wave 1) → 环形外围刷怪 → 击杀掉金币(Pickup 自动吸附) → 金币找商人买强化
 	  ↑                                                              ↓
    波次 +1 ← 4 秒间歇 ← 清空全场（额外金币奖励） ←── 越打越强 ──┘
 														↓
@@ -138,9 +138,10 @@ powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode export   # �
 - HUD 显示当前武器名/类型/实际伤害/攻击间隔，并随 `icon_color` 变色；切枪会清空冷却并弹出武器名
 
 ### 局内成长（一次性，用本局金币）
-- 卡池：`data/upgrades.json`（10 张：伤害、攻速、生命、移速、暴击、吸血、护甲、回复、治疗、冲刺冷却）
-- 每次购买后价格按 `(1 + bought_count * 0.22)` 上浮，并整组重 roll 三张卡
-- 每清一波也整组重 roll
+- **固定商人**站在出生点上方 `(0, -170)`：靠近（交互半径 92px）按 `E` 开摊，商店期间世界暂停、武器停火
+- 货摊固定 3 个货位，货物来自 `data/upgrades.json`（10 张：伤害、攻速、生命、移速、暴击、吸血、护甲、回复、治疗、冲刺冷却），按**稀有度加权**抽取（普通×6 / 稀有×3 / 史诗×1），且同摊不重复
+- 货物价格只由货物本身决定，不随购买次数上涨；**付费刷新**价格 `5 → 10 → 15 …`（每次 +5），清波后归零，换波时整组重 roll 补货
+- 买过的货位显示"已售罄"，本波内不再补货；`1`/`2`/`3` 快捷购买，`E` 或 `ESC` 离开
 
 ### 局外成长（跨局，用灵魂）
 - 结算公式：`灵魂 = 5 + wave*4 + 击杀数`
@@ -153,20 +154,20 @@ powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode export   # �
 ```
 data/
   enemies.json            敌人原型（rank / 属性 / 颜色 / 形状 / AI / 解锁波次 / 权重）
-  upgrades.json           局内升级卡池
+  upgrades.json           商人货池（含 rarity / cost / min_wave / weight）
 scenes/
-  main.tscn               战场（Units/Pickups/Obstacles/Walls + HUD + UI + Timer）
+  main.tscn               战场（Merchant/Units/Pickups/Obstacles/Walls + HUD + UI + Timer）
   main_menu.tscn          主菜单（开始 / 局外强化 / 退出）
   units/                  player / enemy / pickup / projectile
   enemies/                octo_meow / abyss_overlord（Boss 原型场景）
   fx/                     damage_number / slash
-  ui/                     hud / upgrade_panel / pause_menu / run_summary
-  world/                  obstacle
+  ui/                     hud / shop_ui / pause_menu / run_summary
+  world/                  obstacle / merchant（固定商人）
 src/
   autoload/game_manager.gd   单例：局外&局内数据、输入映射、存档读写
   autoload/sfx_manager.gd    单例：程序化 16bit PCM 音效合成与播放
-  core/game_data.gd          JSON 载入、按波次权重抽敌人、按阶级取精英/Boss、抽升级卡
-  core/main.gd               波次调度（普通/精英/Boss）、刷怪、掉落、升级购买、结算
+  core/game_data.gd          JSON 载入、按波次权重抽敌人、按阶级取精英/Boss、抽商人货池（稀有度加权）
+  core/main.gd               波次调度（普通/精英/Boss）、刷怪、掉落、商人装配、结算
   units/unit_base.gd         单位基类：HP/护甲/暴击/吸血/感知/攻击/阶级外观/Boss 狂暴/FX
   units/player_unit.gd       玩家：WASD + Steering + 冲刺 + 自动战斗（当前武器）+ 局内升级 + 武器加成
   units/unit_visual.gd       程序化外观（圆/方/菱形/三角 + 朝向指示 + 精英/Boss 光环）
@@ -187,9 +188,11 @@ src/
   items/ projectile / pickup
   fx/    combat_fx / damage_number / slash_fx
   fx/camera_shake.gd      相机震动（trauma 模型，挂在玩家 Camera2D）
-  ui/    hud / upgrade_panel / pause_manager / pause_menu / run_summary / main_menu
+  shop/shop_manager.gd    商店逻辑：3 货位 / 售罄占位 / 付费刷新（5·N）/ 波次换货
+  world/merchant.gd       固定商人：光圈摊位程序化绘制 + 交互范围 + 按 E 开摊
+  ui/    hud / shop_ui / pause_manager / pause_menu / run_summary / main_menu
 tests/
-  smoke_test.tscn + .gd    headless 冒烟测试（波次/武器/精英/Boss/暂停/购买/死亡结算）
+  smoke_test.tscn + .gd    headless 冒烟测试（波次/武器/精英/Boss/暂停/商店购买/死亡结算）
 export_presets.cfg        Windows Desktop 导出预设（单文件 + 内嵌 pck）
 ```
 
@@ -238,9 +241,9 @@ export_presets.cfg        Windows Desktop 导出预设（单文件 + 内嵌 pck�
 | 4 | 鼠标左键攻击，右键 / `Q` 切换武器 | 刀：扇形斩击弧；弓：箭矢飞出并在命中处掉血；激光：瞬发青色射线（0.08s 渐隐）。HUD 武器名/伤害/间隔随之变化 |
 | 5 | 按住左键用激光 | 每 0.15s 连发一条射线（弓/刀按住不会连发） |
 | 6 | 按 `F` 开自动战斗 | 角色自行索敌、追击，并用**当前武器**开火（切枪后立刻换招）；伤害数字与手动一致 |
-| 7 | 按 `1/2/3`（或点卡片）买升级 | 金币减少、对应属性变化、三张卡重 roll；后续武器伤害同步提高 |
+| 7 | 走到出生点上方的商人身上（90px 内）按 `E`，点第一件货（或按 `1`） | 货摊 3 件货，显示稀有度/名称/说明/价格；购买后金币减少、属性生效、该货位变"已售罄"；刷新价 `5 → 10` |
 | 8 | 挂机到第 3 波 | 橙色发光精英「碎裂督军」登场，带名字与 110×12 常驻血条 |
-| 9 | 挂机到第 5 波 | 红色发光 Boss「深渊暴君」+ 2 护卫；打到半血会泛红狂暴（提速、攻速提升） |
+| 9 | 挂机到第 5 波 | 粉色发光 Boss「章鱼喵」+ 2 护卫（九帧精灵 + 光环）；打到半血会泛红狂暴（提速、攻速提升） |
 | 10 | `ESC` | 暂停菜单（继续 / 重开 / 回主菜单 / 退出），背景乐压低不静音 |
 | 11 | 继续挂机到死亡 | 结算面板显示击杀/金币/灵魂，灵魂入账 |
 | 12 | 回主菜单买"攻击/生命/移速" | 灵魂减少、等级 +1，重开一局应看到属性加成 |
@@ -285,9 +288,9 @@ Get-Content "$env:APPDATA\Godot\app_userdata\Rogue Incremental Demo\smoke_log.tx
   随后手动攻击被同一冷却拒绝（共用冷却）
 - 波次规则：`1:Normal  3:Elite  5:Boss  6:Elite  10:Boss  15:Boss`
 - 精英波：第 3 波生成 1~2 只「碎裂督军」，半径 28、HP 216/216、血条 `110×12` 可见、名字可见、金币 24
-- Boss 波：第 5 波「深渊暴君」+ 2 护卫，半径 50、HP 865；打到 389 触发狂暴（速度约 ×1.5、攻速倍率 1.00→1.35、本体泛红），血条 `180×16`、`max=865`
+- Boss 波：第 5 波「章鱼喵」+ 2 护卫，半径 42、HP 713；打到约 356 触发狂暴（速度约 ×1.5、攻速倍率 1.00→1.35、本体泛红），血条 `150×13`、`max=713`
 - 自动战斗开启后 2 秒内击杀 4 只（kills `0→4`）；约 12s 被第 5 波 Boss 围攻阵亡并进入结算
-- 金币掉落/吸附、清波奖励、升级购买与属性生效（伤害/生命/攻速等）
+- 金币掉落/吸附、清波奖励、商人购买/付费刷新与属性生效（伤害/生命/攻速等）
 - 暂停 → 恢复、死亡 → `run_summary.visible = true` → 结算文本正确
 - `finish_run` 灵魂入账 → `buy_meta` 购买成功 → `meta_save.cfg` 落盘，**跨进程重开仍生效**
 - 相机震动：`shake(0.6)` → `trauma=0.58 offset=(-0.41,-1.51)` → 1s 后 `trauma=0.000 offset=(0.00,0.00)`
@@ -310,8 +313,10 @@ Get-Content "$env:APPDATA\Godot\app_userdata\Rogue Incremental Demo\smoke_log.tx
 | 精英 / Boss 成长 | `main.gd::_spawn_from_data` 的 `hp_growth`（精英/Boss 0.22，小怪 0.16） |
 | Boss 狂暴 | `unit_base.gd::take_damage` 的 0.5 阈值与 `_enrage()` 里的速度/攻速倍率 |
 | 敌人种类 | `data/enemies.json`（新增 `rank: "minion"` 条目即生效，无需改代码） |
-| 升级卡池 | `data/upgrades.json` |
-| 经济 | `game_manager.gd::finish_run`（灵魂公式）、`upgrade_panel.gd::current_cost`（涨价曲线）、`main.gd::_check_wave_clear`（波次奖励） |
+| 商人货池 | `data/upgrades.json`（`rarity` / `cost` / `min_wave` / `weight`） |
+| 商人货位 / 刷新涨 / 稀有度权重 | `scenes/ui/shop_ui.tscn` 里 Card1~3 数量、`shop_manager.gd::REFRESH_BASE_COST`、`game_data.gd::RARITY_WEIGHT` |
+| 商人位置 / 交互半径 | `scenes/main.tscn` 的 `Merchant.position`、`src/world/merchant.gd::interact_range` |
+| 经济 | `game_manager.gd::finish_run`（灵魂公式）、`shop_manager.gd::get_refresh_cost`（刷新涨价）、`main.gd::_check_wave_clear`（波次奖励） |
 | 竞技场 | `main.gd::arena_size` / `obstacle_count` |
 | 音效 | `sfx_manager.gd::_tone(f0, f1, duration, amp, wave_type)` |
 | 屏幕震动强度 | `scenes/units/player.tscn → Camera2D` 上的 `max_offset / decay / jitter`；触发点在 `unit_base.gd`（受伤/暴击/精英死亡/狂暴）与 `main.gd::_on_enemy_died` |

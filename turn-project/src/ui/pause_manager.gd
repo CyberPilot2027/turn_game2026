@@ -7,6 +7,7 @@ extends Node
 signal paused_changed(is_paused: bool)
 
 @export var pause_menu: CanvasLayer
+@export var shop_ui: CanvasLayer  ## 商店打开时 ESC 由商店负责关闭
 
 var blocked: bool = false  ## 结算界面显示时禁用暂停
 
@@ -18,6 +19,9 @@ func _ready() -> void:
 ## 用 _unhandled_input：避免按钮聚焦时 ESC 被 UI 先吞掉
 func _unhandled_input(event: InputEvent) -> void:
 	if blocked:
+		return
+	# 商店打开时 ESC 由商店负责关闭（避免同时弹出暂停菜单）
+	if shop_ui and shop_ui.visible:
 		return
 	if event.is_action_pressed("toggle_pause"):
 		toggle_pause()
