@@ -26,6 +26,8 @@ const PROJECTILE_PATH := "res://scenes/units/projectile.tscn"
 @export_group("外观")
 @export var body_color: Color = Color(0.88, 0.34, 0.30)
 @export_enum("circle", "square", "diamond", "triangle") var shape_kind: String = "circle"
+## 使用精灵贴图的单位（如章鱼喵）关掉程序化几何体，只保留精英 / Boss 光环
+@export var hide_base_visual: bool = false
 
 @export_group("阶级")
 ## 精英/Boss 由波次系统（main.gd）在 add_child 前写入，用于外观强化与血条
@@ -47,6 +49,10 @@ var peers: Array = []
 var hostile_group: String = "players"
 ## Boss 专属：血量低于 50% 后进入狂暴（移速/攻速提升），只触发一次
 var enraged: bool = false
+## 精英 / Boss 光环颜色：main.gd 在 add_child 之后按波次写入（EnemyScaler.get_aura_color）
+var aura_color: Color = Color(0, 0, 0, 0)
+## 强度倍率：main.gd 写入，仅用于横幅 / 调试展示
+var strength_mult: float = 1.0
 ## 武器伤害加成：玩家升级/局外攻击力成长后由 PlayerUnit 同步（基础伤害 8 之外的增量）
 var weapon_damage_bonus: int = 0
 
@@ -151,6 +157,32 @@ func _apply_rank_look() -> void:
 			Color(1.0, 0.78, 0.36) if is_elite else Color(1.0, 0.42, 0.36))
 		name_label.visible = true
 
+# ============================================================
+# 精英 / Boss 外观（在 add_child 之后调用）
+# ============================================================
+## 分组登记 + 血条加宽加深。子类（如章鱼喵）可覆写后 super(wave)，
+## 再按自己的精灵尺寸把血条顶到头顶（visual_top_offset）。
+func apply_special_visuals(_wave: int) -> void:
+	if not (is_elite or is_boss):
+		return
+	if is_boss:
+		add_to_group("bosses")
+	elif is_elite:
+		add_to_group("elites")
+	if hp_bar != null:
+		var w: float = maxf(64.0, body_radius * 3.0)
+		if is_boss:
+			w = maxf(w, 150.0)
+		hp_bar.offset_left = -w * 0.5
+		hp_bar.offset_right = w * 0.5
+		var top: float = -(body_radius + 32.0)
+		hp_bar.offset_top = top
+		hp_bar.offset_bottom = top + (13.0 if is_boss else 9.0)
+		if is_boss:
+			hp_bar.modulate = Color(1.0, 0.82, 0.55)
+		hp_bar.visible = alive
+	queue_redraw()
+
 func _update_hp_bar() -> void:
 	if hp_bar == null:
 		return
@@ -190,11 +222,16 @@ func _refresh_perception() -> void:
 func can_attack() -> bool:
 	return alive and attack_time_left <= 0.0
 
+## 攻击冷却：统一按攻速倍率换算。
+## 子类覆写 perform_attack() 时必须自己调用本方法，否则会绕过狂暴攻速加成。
+func _begin_attack_cooldown() -> void:
+	attack_time_left = attack_cooldown / maxf(0.2, attack_rate_mult)
+
 ## 攻击入口：由状态机（AttackState / RepositionState）调用
 func perform_attack(target_unit: Node2D) -> void:
 	if not can_attack() or target_unit == null:
 		return
-	attack_time_left = attack_cooldown / maxf(0.2, attack_rate_mult)
+	_begin_attack_cooldown()
 	if behavior == "ranged":
 		_fire_projectile(target_unit)
 	else:
@@ -290,6 +327,7 @@ func _enrage() -> void:
 		steering.max_speed = move_speed
 	attack_rate_mult *= 1.35
 	body_color = Color(1.0, 0.30, 0.24)
+	aura_color = Color(1.0, 0.16, 0.12, 0.95)
 	CombatFx.popup_text(get_parent(), global_position + Vector2(0, -body_radius - 32.0),
 		"狂暴！", Color(1.0, 0.42, 0.3))
 	SfxManager.play("wave", 0.03, -3.0)

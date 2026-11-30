@@ -24,10 +24,31 @@ func launch(dir: Vector2, dmg: int, _hostile_group: String, color: Color) -> voi
 	queue_redraw()
 
 func _physics_process(delta: float) -> void:
+	_apply_tracking(delta)
 	global_position += _dir * speed * delta
 	_life += delta
 	if _life >= lifetime:
 		queue_free()
+
+## 追踪弹（v5.2）：每帧朝最近的玩家转向，但**单帧转角受 turn_rate（rad/s）限制**
+## 限制转向速率才是"可绕开但有威胁"的关键：玩家垂直走位时弹道追不上，
+## 站着不动或绕小圈则会被咬住。
+## 由发射方 set_meta("is_tracked", true) + set_meta("turn_rate", 1.8) 开启。
+func _apply_tracking(delta: float) -> void:
+	if not has_meta("is_tracked"):
+		return
+	var rate := float(get_meta("turn_rate", 0.0))
+	if rate <= 0.0:
+		return
+	var target := get_tree().get_first_node_in_group("players") as Node2D
+	if target == null or not is_instance_valid(target):
+		return
+	if target.has_method("take_damage") and target.get("alive") == false:
+		return
+	var desired := (target.global_position - global_position).angle()
+	_dir = _dir.rotated(
+		clampf(angle_difference(_dir.angle(), desired), -rate * delta, rate * delta))
+	rotation = _dir.angle()
 
 func _on_body_entered(body: Node) -> void:
 	if body.has_method("take_damage"):

@@ -98,11 +98,28 @@ powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode export   # �
 |---|---|---|---|---|---|
 | 精英「碎裂督军」 | 橙色菱形 + 发光轮廓 + 4 颗环绕光点 + 110×12 血条 + 名字 | 28 | 150（216） | 12 | 金币 ×2，掉 4 堆 |
 | Boss「深渊暴君」 | 红色三角 + 粗发光轮廓 + 旋转尖刺 + 180×16 血条 + 名字 | 50 | 460（865） | 18 | 金币 ×4，掉 8 堆，清波 +20 |
+| Boss「章鱼喵」（第 5/10/15 波） | 程序化 128×128 九帧精灵（idle×4 + attack×5）+ 光环 | 40（第 5 波实际 42） | 300（713） | 14 | 同上（金币 ×4，掉 8 堆） |
+| Boss「深渊督军」（第 20 波起） | 紫色三角 + 光环 + 扇形齐射/追踪弹 | 30 | 300 | 8（弹幕） | 同上 |
 
 - 登场：中央横幅（颜色取自敌人本体色）+ 镜头震动 + 波次音效
 - **Boss 半血狂暴**：HP ≤ 50% 时移速 ×1.5、攻速 ×1.35、本体泛红、弹「狂暴！」提示，只触发一次
 - 精英/Boss 血条**常驻显示**（小怪仅受伤后显示），由 `UnitBase._apply_rank_look()` 运行时放大并换色
 - 击杀反馈：精英横幅「精英已击杀」；Boss 横幅「BOSS 已击杀！」+ 双倍死亡粒子 + 强震动
+
+#### Boss 分派（v5.1 / v5.2）
+- `main.gd::_spawn_boss_for_wave()` 按 `boss_first_wave + boss_ranged_switch * boss_every` 分流：
+  前 3 个 Boss 波（5/10/15）是**章鱼喵**（近战 120° 横扫），第 4 个起（20+）换成**深渊督军**（7 发扇形齐射 + 单发追踪弹）
+- 两只 Boss 都复用 `scenes/units/enemy.tscn` 骨架（只换脚本 + 子节点），波次/掉落/结算逻辑完全共用；
+  属性由 `main.gd::_apply_boss_stats()` 在 `add_child()` **之前**写入（`_ready()` 会据此建碰撞/外观/状态机）
+- 数据来自 `data/enemies.json` 的 `octo_meow` / `abyss_overlord`（`rank: boss`，不参与随机池）；
+  条目缺失时回退 `main.gd` 里的内置兜底字典，不会因为改坏 JSON 就开不了局
+- 章鱼喵外观是程序化生成的 128×128 九帧精灵（`OctoMeowVisual`）：把 9 张 PNG 放进
+  `res://assets/bosses/octo_meow/`（`frame_1..4` + `attack_1..5`）就自动改用美术帧，无需改代码
+- 精灵单位设 `hide_base_visual = true`：`UnitVisual` 只画精英/Boss 光环，几何体交给 `AnimatedSprite2D`；
+  体型按 `body_radius / 21px` 缩放（不是按整帧），血条用 `OctoMeowVisual.visual_top_offset()` 顶到精灵上方
+- 状态机只调 `perform_attack()`：章鱼喵在起手时**锁定方向**再播动画，伤害由 `attack_2` 帧事件回调；
+  覆写 `perform_attack()` 时必须自己调 `_begin_attack_cooldown()`，否则会绕过狂暴攻速加成
+
 
 ### 武器（第七章）
 | 武器 | 类型 | 伤害（基础） | 射程 | 攻击间隔 | 形态 |
@@ -141,6 +158,7 @@ scenes/
   main.tscn               战场（Units/Pickups/Obstacles/Walls + HUD + UI + Timer）
   main_menu.tscn          主菜单（开始 / 局外强化 / 退出）
   units/                  player / enemy / pickup / projectile
+  enemies/                octo_meow / abyss_overlord（Boss 原型场景）
   fx/                     damage_number / slash
   ui/                     hud / upgrade_panel / pause_menu / run_summary
   world/                  obstacle
@@ -154,6 +172,10 @@ src/
   units/unit_visual.gd       程序化外观（圆/方/菱形/三角 + 朝向指示 + 精英/Boss 光环）
   units/unit_state_machine.gd + states/    HFSM：Idle/Chase/Attack/Flee/Reposition
   units/steering/steering_component.gd     Seek/Flee/Separation/Avoidance/Orbit/Wander
+  enemies/enemy_scaler.gd    精英/Boss 波次成长曲线（HP 二次曲线 + 速度/体型软上限）
+  enemies/octo_meow.gd       章鱼喵：起手锁方向 + 播 5 帧前扑，attack_2 帧结算 120° 横扫
+  enemies/octo_meow_visual.gd 128×128 程序化九帧精灵（放齐 9 张 PNG 则优先用美术帧）
+  enemies/abyss_overlord.gd  深渊督军：扇形齐射 + 限转向速率的追踪弹
   weapons/weapon_data.gd     武器 Resource（类型/伤害/射程/间隔/连发/颜色）
   weapons/weapon_manager.gd  挂玩家：左键攻击、右键/Q 切枪、激光按住连发、F 自动索敌、suppressed 禁火
   weapons/melee_weapon.gd    刀：扇形范围瞬时判定（可多目标）

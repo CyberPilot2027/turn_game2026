@@ -7,6 +7,41 @@ const PLAYER_SCENE := preload("res://scenes/units/player.tscn")
 const ENEMY_SCENE := preload("res://scenes/units/enemy.tscn")
 const PICKUP_SCENE := preload("res://scenes/units/pickup.tscn")
 const OBSTACLE_SCENE := preload("res://scenes/world/obstacle.tscn")
+const OCTO_MEOW_SCENE := preload("res://scenes/enemies/octo_meow.tscn")
+const ABYSS_OVERLORD_SCENE := preload("res://scenes/enemies/abyss_overlord.tscn")
+
+## Boss 数据兜底：data/enemies.json 被改坏/缺条目时仍能正常开局
+const OCTO_MEOW_FALLBACK := {
+	"name": "章鱼喵",
+	"max_hp": 300.0,
+	"damage": 14.0,
+	"speed": 96.0,
+	"attack_range": 110.0,
+	"attack_cooldown": 1.4,
+	"body_radius": 40.0,
+	"color": "#ff5f6d",
+	"shape": "circle",
+	"behavior": "melee",
+	"preferred_distance": 0.0,
+	"coin_value": 40,
+	"is_boss": true,
+	"hide_base_visual": true,
+}
+const ABYSS_OVERLORD_FALLBACK := {
+	"name": "深渊督军",
+	"max_hp": 300.0,
+	"damage": 8.0,
+	"speed": 76.0,
+	"attack_range": 300.0,
+	"attack_cooldown": 3.2,
+	"body_radius": 30.0,
+	"color": "#a76bff",
+	"shape": "triangle",
+	"behavior": "ranged",
+	"preferred_distance": 260.0,
+	"coin_value": 40,
+	"is_boss": true,
+}
 
 @export var arena_size := Vector2(2200, 1400)
 @export var wave_break_time := 4.0
@@ -14,6 +49,10 @@ const OBSTACLE_SCENE := preload("res://scenes/world/obstacle.tscn")
 @export var obstacle_count := 16
 @export var elite_every := 3   ## 每 3 波出精英（第 3/6/9... 波）
 @export var boss_every := 5    ## 每 5 波出 Boss（第 5/10/15... 波）
+@export var boss_first_wave := 5   ## 首个 Boss 波（须与 boss_every 对齐）
+## 前 boss_ranged_switch 个 Boss 波是章鱼喵（近战横扫 · 走位教学），
+## 之后换成深渊督军（扇形齐射 + 追踪弹 · 骗弹道教学）
+@export var boss_ranged_switch := 3
 
 @onready var units_root: Node2D = $Units
 @onready var pickups_root: Node2D = $Pickups
@@ -156,7 +195,7 @@ func start_wave() -> void:
 	spawn_timer.start()
 	# 精英/Boss 在开波瞬间登场（压迫感），小怪仍按计时器逐步刷出
 	if wave_kind == "Boss":
-		_spawn_rank("boss", 1)
+		_spawn_boss_for_wave(wave)
 	elif wave_kind == "Elite":
 		_spawn_rank("elite", randi_range(1, 2))
 
@@ -316,6 +355,80 @@ func debug_start_wave(target_wave: int) -> void:
 	break_timer.stop()
 	wave_running = false
 	start_wave()
+
+# ============================================================
+# Boss 分派（v5.2）
+# 前 boss_ranged_switch 个 Boss 波是章鱼喵（近战横扫 · 走位教学），
+# 之后换成深渊督军（扇形齐射 + 追踪弹 · 骗弹道教学）。
+# 两者复用 enemy.tscn 骨架，只换脚本与外观，波次/掉落/结算逻辑完全共用。
+# ============================================================
+func _spawn_boss_for_wave(w: int) -> void:
+	if w < boss_first_wave + boss_ranged_switch * boss_every:
+		_spawn_octo_meow(w)
+	else:
+		_spawn_abyss_overlord(w)
+
+## Boss 属性写入：必须在 add_child 之前调用（_ready 会据此建碰撞/外观/状态机）
+func _apply_boss_stats(
+	e: UnitBase, data: Dictionary, w: int, is_ranged: bool
+) -> Dictionary:
+	var stats := EnemyScaler.get_scaled_stats(data, w)
+	e.max_hp = maxi(1, int(round(float(stats["hp"]))))
+	e.damage = maxi(1, int(round(float(stats["damage"]))))
+	e.move_speed = float(stats["speed"])
+	e.body_radius = float(stats["size"])
+	e.attack_range = float(data.get("attack_range", 120.0))
+	e.attack_cooldown = float(data.get("attack_cooldown", 1.4))
+	e.behavior = "ranged" if is_ranged else String(data.get("behavior", "melee"))
+	e.preferred_distance = float(data.get("preferred_distance", 0.0))
+	e.coin_value = int(data.get("coin_value", 40))
+	e.body_color = Color(String(data.get("color", "#ff5f6d")))
+	e.shape_kind = String(data.get("shape", "circle"))
+	e.hide_base_visual = bool(data.get("hide_base_visual", false))
+	e.display_name = String(data.get("name", ""))
+	e.detect_range = 2600.0
+	e.is_boss = true
+	e.is_elite = false
+	e.strength_mult = float(stats["multiplier"])
+	e.aura_color = EnemyScaler.get_aura_color(w, true)
+	return stats
+
+## 数据表条目；缺失/为空时回退内置默认（避免 GameData 的 warning 噪音）
+func _boss_data(id: String, fallback: Dictionary) -> Dictionary:
+	var entry: Variant = GameData.enemies().get(id)
+	if entry is Dictionary and not (entry as Dictionary).is_empty():
+		return entry
+	push_warning("敌人数据缺少 %s，使用内置兜底数值" % id)
+	return fallback
+
+func _spawn_octo_meow(w: int) -> void:
+	var data := _boss_data("octo_meow", OCTO_MEOW_FALLBACK)
+	var e := OCTO_MEOW_SCENE.instantiate() as OctoMeow
+	var stats := _apply_boss_stats(e, data, w, false)
+	units_root.add_child(e)
+	e.global_position = _pick_spawn_point(560.0, 780.0)
+	e.apply_special_visuals(w)
+	e.died.connect(_on_enemy_died)
+	hud.show_banner("%s 出现！近战横扫 · 强度 ×%.1f"
+		% [String(data.get("name", "章鱼喵")), float(stats["multiplier"])],
+		Color(1.0, 0.48, 0.42))
+	SfxManager.play("wave", 0.12, -2.0)
+	CameraShake.add_trauma(0.26)
+
+func _spawn_abyss_overlord(w: int) -> void:
+	var data := _boss_data("abyss_overlord", ABYSS_OVERLORD_FALLBACK)
+	var e := ABYSS_OVERLORD_SCENE.instantiate() as AbyssOverlord
+	var stats := _apply_boss_stats(e, data, w, true)
+	e.wave_bonus = w
+	units_root.add_child(e)
+	e.global_position = _pick_spawn_point(620.0, 820.0)
+	e.apply_special_visuals(w)
+	e.died.connect(_on_enemy_died)
+	hud.show_banner("%s 出现！远程弹幕 · 强度 ×%.1f"
+		% [String(data.get("name", "深渊督军")), float(stats["multiplier"])],
+		Color(0.72, 0.52, 1.0))
+	SfxManager.play("shoot", 0.10, -2.0)
+	CameraShake.add_trauma(0.26)
 
 # ============================================================
 # 死亡 / 掉落 / 拾取
