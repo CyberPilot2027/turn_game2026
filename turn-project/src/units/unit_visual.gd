@@ -11,9 +11,12 @@ func _draw() -> void:
 	if u == null:
 		return
 	var r: float = u.body_radius
-	# 精灵单位（章鱼喵等）：几何体交给 AnimatedSprite2D，这里只画精英 / Boss 光环
+	# 精灵单位（章鱼喵 / 深渊督军）：几何体与光环都交给自己的立绘。
+	# 这里若再叠"精英/Boss 光环"，那几圈线会横切在立绘上（放大后尤其明显），
+	# 反而把美术糊掉，因此只保留转向调试可视化。
 	if u.hide_base_visual:
-		_draw_special_aura(u, r)
+		if u.debug_steering:
+			_draw_steering_debug(u)
 		return
 	var col: Color = u.body_color
 	var pts := _shape_points(u.shape_kind, r)

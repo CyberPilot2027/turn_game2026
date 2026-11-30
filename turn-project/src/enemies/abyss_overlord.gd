@@ -32,6 +32,7 @@ const BULLET_SCENE := preload("res://scenes/units/projectile.tscn")
 @export var damage_per_wave: float = 0.35
 
 var _barrage_timer: float = 0.0
+var _visual: AbyssOverlordVisual = null
 
 func _ready() -> void:
 	super()
@@ -40,17 +41,47 @@ func _ready() -> void:
 	preferred_distance = maxf(preferred_distance, 260.0)
 	# 首次齐射给玩家一个 0.5 周期的反应窗口（不许开局秒杀）
 	_barrage_timer = barrage_interval * 0.5
+	_bind_visual()
+
+func _bind_visual() -> void:
+	if visual == null:
+		return
+	_visual = visual.get_node_or_null("OverlordArt") as AbyssOverlordVisual
+	if _visual:
+		_visual.bind_unit(self)
+		_visual.sync_facing(Vector2.RIGHT.rotated(facing_angle))
 
 func _physics_process(delta: float) -> void:
 	_unit_tick(delta)
 	if not alive:
 		return
+	_sync_visual()
 	# 齐射走独立计时器：不在状态机里，围攻/绕行时也能持续压制
 	_barrage_timer += delta
 	var interval := barrage_interval / maxf(0.2, attack_rate_mult)
 	if _barrage_timer >= interval:
 		_barrage_timer = 0.0
 		_fire_barrage()
+
+## 视觉同步：朝向镜像 + 血条顶到斗篷/兜帽上方
+func _sync_visual() -> void:
+	if _visual == null:
+		return
+	_visual.sync_scale(body_radius)
+	_visual.sync_facing(Vector2.RIGHT.rotated(facing_angle))
+	_lift_hp_bar()
+
+## 精灵含兜帽/弯角，比碰撞圈高：血条必须顶到外观上方（基类只按 body_radius 算）
+func apply_special_visuals(wave: int) -> void:
+	super(wave)
+	_lift_hp_bar()
+
+func _lift_hp_bar() -> void:
+	if hp_bar == null or _visual == null:
+		return
+	var top: float = -(_visual.visual_top_offset() + 8.0)
+	hp_bar.offset_top = top
+	hp_bar.offset_bottom = top + 13.0
 
 ## 状态机入口：追踪弹（与齐射错开节奏）
 func perform_attack(target_unit: Node2D) -> void:
@@ -85,12 +116,16 @@ func _fire_barrage() -> void:
 		var offset := (float(i) - center) * spread
 		_spawn_bullet(base_dir.rotated(offset), dmg, barrage_speed, false)
 
+	if _visual:
+		_visual.pulse(1.0)
 	SfxManager.play("shoot", 0.16, -6.0)
 
 func _fire_tracked_shot(victim: Node2D) -> void:
 	var to := victim.global_position - global_position
 	var dir := to.normalized() if to.length() > 1.0 else Vector2.RIGHT.rotated(facing_angle)
 	_spawn_bullet(dir, _tracked_damage_now(), tracked_shot_speed, true)
+	if _visual:
+		_visual.pulse(0.55)
 	SfxManager.play("shoot", 0.10, -4.0)
 
 ## 弹幕伤害 = 基础 + 波次成长（直接读 stats["damage"] 会在后期变成"挠痒",

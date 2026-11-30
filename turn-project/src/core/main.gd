@@ -41,6 +41,7 @@ const ABYSS_OVERLORD_FALLBACK := {
 	"preferred_distance": 260.0,
 	"coin_value": 40,
 	"is_boss": true,
+	"hide_base_visual": true,
 }
 
 @export var arena_size := Vector2(2200, 1400)
@@ -425,6 +426,9 @@ func _spawn_abyss_overlord(w: int) -> void:
 	e.wave_bonus = w
 	units_root.add_child(e)
 	e.global_position = _pick_spawn_point(620.0, 820.0)
+	# 督军是紫色系：光环跟着主体走（狂暴时 UnitBase._enrage 会改成红色）
+	e.aura_color = Color(0.72, 0.46, 1.0, 0.55).lerp(
+		Color(1.0, 0.40, 0.92, 0.78), clampf(float(w) / 40.0, 0.0, 1.0))
 	e.apply_special_visuals(w)
 	e.died.connect(_on_enemy_died)
 	hud.show_banner("%s 出现！远程弹幕 · 强度 ×%.1f"

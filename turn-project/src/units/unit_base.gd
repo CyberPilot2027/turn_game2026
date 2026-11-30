@@ -130,6 +130,9 @@ func _apply_rank_look() -> void:
 		return
 	var bar_w := 110.0 if is_elite else 180.0
 	var bar_h := 12.0 if is_elite else 16.0
+	# 圆角 + 外描边 + 投影：Boss 血条是场上最大的 UI 元素，
+	# 直角纯色条会像"贴图"一样廉价（v5.3 美化）
+	var radius := 4 if is_elite else 6
 	if hp_bar != null:
 		hp_bar.size = Vector2(bar_w, bar_h)
 		hp_bar.position = Vector2(-bar_w * 0.5, -(body_radius + bar_h + 22.0))
@@ -138,20 +141,32 @@ func _apply_rank_look() -> void:
 		if fill is StyleBoxFlat:
 			var sf: StyleBoxFlat = (fill as StyleBoxFlat).duplicate()
 			sf.bg_color = Color(1.0, 0.62, 0.16) if is_elite else Color(1.0, 0.22, 0.22)
+			sf.corner_radius_top_left = radius
+			sf.corner_radius_top_right = radius
+			sf.corner_radius_bottom_left = radius
+			sf.corner_radius_bottom_right = radius
 			hp_bar.add_theme_stylebox_override("fill", sf)
 		var bg := hp_bar.get_theme_stylebox("background")
 		if bg is StyleBoxFlat:
 			var sb: StyleBoxFlat = (bg as StyleBoxFlat).duplicate()
 			sb.bg_color = Color(0.06, 0.03, 0.04, 0.92)
-			sb.border_width_left = 1
-			sb.border_width_top = 1
-			sb.border_width_right = 1
-			sb.border_width_bottom = 1
+			sb.corner_radius_top_left = radius + 1
+			sb.corner_radius_top_right = radius + 1
+			sb.corner_radius_bottom_left = radius + 1
+			sb.corner_radius_bottom_right = radius + 1
+			var bw := 1 if is_elite else 2
+			sb.border_width_left = bw
+			sb.border_width_top = bw
+			sb.border_width_right = bw
+			sb.border_width_bottom = bw
 			sb.border_color = Color(1.0, 0.8, 0.45, 0.55) if is_elite else Color(1.0, 0.35, 0.3, 0.7)
+			sb.shadow_size = 0 if is_elite else 5
+			sb.shadow_color = Color(0.0, 0.0, 0.0, 0.0 if is_elite else 0.5)
 			hp_bar.add_theme_stylebox_override("background", sb)
 	if name_label != null:
 		name_label.text = display_name if display_name != "" else ("精英" if is_elite else "BOSS")
-		name_label.position = Vector2(-bar_w * 0.5, -(body_radius + bar_h + 44.0))
+		# Boss 血条带 5px 投影，名字要和它拉开一点，否则小屏下会贴在一起
+		name_label.position = Vector2(-bar_w * 0.5, -(body_radius + bar_h + (50.0 if is_boss else 44.0)))
 		name_label.size = Vector2(bar_w, 20.0)
 		name_label.add_theme_color_override("font_color",
 			Color(1.0, 0.78, 0.36) if is_elite else Color(1.0, 0.42, 0.36))

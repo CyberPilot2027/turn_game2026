@@ -98,8 +98,8 @@ powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode export   # �
 |---|---|---|---|---|---|
 | 精英「碎裂督军」 | 橙色菱形 + 发光轮廓 + 4 颗环绕光点 + 110×12 血条 + 名字 | 28 | 150（216） | 12 | 金币 ×2，掉 4 堆 |
 | Boss「深渊暴君」 | 红色三角 + 粗发光轮廓 + 旋转尖刺 + 180×16 血条 + 名字 | 50 | 460（865） | 18 | 金币 ×4，掉 8 堆，清波 +20 |
-| Boss「章鱼喵」（第 5/10/15 波） | 程序化 128×128 九帧精灵（idle×4 + attack×5）+ 光环 | 40（第 5 波实际 42） | 300（713） | 14 | 同上（金币 ×4，掉 8 堆） |
-| Boss「深渊督军」（第 20 波起） | 紫色三角 + 光环 + 扇形齐射/追踪弹 | 30 | 300 | 8（弹幕） | 同上 |
+| Boss「章鱼喵」（第 5/10/15 波） | 程序化 128×128 九帧精灵（idle×4 + attack×5，2× 超采样 + 渐变上色 + 猫脸细节） | 40（第 5 波实际 42） | 300（713） | 14 | 同上（金币 ×4，掉 8 堆） |
+| Boss「深渊督军」（第 20 波起） | 程序化斗篷法师立绘（兜帽发光眼 + 胸核 + 环绕法球 + 地面法阵 + 飘带） + 扇形齐射/追踪弹 | 30 | 300 | 8（弹幕） | 同上 |
 
 - 登场：中央横幅（颜色取自敌人本体色）+ 镜头震动 + 波次音效
 - **Boss 半血狂暴**：HP ≤ 50% 时移速 ×1.5、攻速 ×1.35、本体泛红、弹「狂暴！」提示，只触发一次
@@ -115,10 +115,25 @@ powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode export   # �
   条目缺失时回退 `main.gd` 里的内置兜底字典，不会因为改坏 JSON 就开不了局
 - 章鱼喵外观是程序化生成的 128×128 九帧精灵（`OctoMeowVisual`）：把 9 张 PNG 放进
   `res://assets/bosses/octo_meow/`（`frame_1..4` + `attack_1..5`）就自动改用美术帧，无需改代码
-- 精灵单位设 `hide_base_visual = true`：`UnitVisual` 只画精英/Boss 光环，几何体交给 `AnimatedSprite2D`；
-  体型按 `body_radius / 21px` 缩放（不是按整帧），血条用 `OctoMeowVisual.visual_top_offset()` 顶到精灵上方
+- 精灵单位设 `hide_base_visual = true`：几何体交给自己的立绘节点（`AnimatedSprite2D` / 自绘 `Node2D`），
+  `UnitVisual` 不再叠画那几圈"精英/Boss 光环"（会横切在立绘上，放大后尤其糊），只保留转向调试可视化；
+  体型按 `body_radius / 21px` 缩放（不是按整帧），血条用各自立绘的 `visual_top_offset()` 顶到头顶
 - 状态机只调 `perform_attack()`：章鱼喵在起手时**锁定方向**再播动画，伤害由 `attack_2` 帧事件回调；
   覆写 `perform_attack()` 时必须自己调 `_begin_attack_cooldown()`，否则会绕过狂暴攻速加成
+
+#### Boss 美术（v5.3 美化）
+两只 Boss 依旧**零外部素材**，但观感从"几何占位"提升到"能看出设定"：
+
+| 项目 | 做法 | 位置 |
+|---|---|---|
+| 章鱼喵抗锯齿 | 帧先画在 2× 画布（256×256），再 `Image.resize()` LANCZOS 缩回 128；程序化帧额外设 `texture_filter = LINEAR`（换成 Piskel 美术帧时保持工程默认，不糊像素画） | `octo_meow_visual.gd::_make_texture` |
+| 章鱼喵上色 | 身体按受光方向做亮→暗渐变 + 顶部高光 + 上缘反光；触须"根深尖浅"逐段渐变，折点加吸盘 | `_draw_ellipse_shaded` / `_draw_tentacle` / `_draw_suckers` |
+| 章鱼喵猫脸 | ω 形嘴、三根猫须（只画朝向镜头一侧，远侧被脸挡掉，画了像划痕）、腮红、瞳孔加大；触须整组偏向"前下方"（等分一圈会读成海星） | `_draw_cat_mouth` / `_draw_whiskers` / `TENTACLE_ANGLES` |
+| 章鱼喵狂暴 | 半血时整只泛红：走 `AnimatedSprite2D.modulate`，父节点 `Visual` 的 modulate 留给受击白闪，两套反馈互不覆盖 | `octo_meow.gd` + `OctoMeowVisual.set_enraged()` |
+| 深渊督军立绘 | `AbyssOverlordVisual`：斗篷（布褶 + 下摆滚边 + 肩甲）+ 尖顶兜帽（双眼发光）+ 胸核 + 3 颗环绕法球 + 地面双环法阵/刻度 + 侧向飘带；登场 0.82→1.0 倍"浮现" | `src/enemies/abyss_overlord_visual.gd` |
+| 督军打击表现 | 出膛瞬间 `pulse()`：法球外扩变亮、双眼变亮、身外扫出一圈冲击环；法阵主色取 `aura_color`（随波次紫→红，狂暴转红） | `abyss_overlord.gd::_fire_barrage` / `_fire_tracked_shot` |
+| 立绘与判定分离 | 立绘尺寸按 `ART = 1.5 × body_radius` 放大（碰撞圈仍只是判定），血条用 `visual_top_offset()` 顶到兜帽上方 | `abyss_overlord_visual.gd::ART` |
+| Boss 血条 | 圆角 + 2px 描边 + 5px 投影，名字与血条再拉开 6px（小屏不再粘在一起） | `unit_base.gd::_apply_rank_look` |
 
 
 ### 武器（第七章）
@@ -175,8 +190,9 @@ src/
   units/steering/steering_component.gd     Seek/Flee/Separation/Avoidance/Orbit/Wander
   enemies/enemy_scaler.gd    精英/Boss 波次成长曲线（HP 二次曲线 + 速度/体型软上限）
   enemies/octo_meow.gd       章鱼喵：起手锁方向 + 播 5 帧前扑，attack_2 帧结算 120° 横扫
-  enemies/octo_meow_visual.gd 128×128 程序化九帧精灵（放齐 9 张 PNG 则优先用美术帧）
+  enemies/octo_meow_visual.gd 128×128 程序化九帧精灵（2× 超采样 + 渐变上色；放齐 9 张 PNG 则优先用美术帧）
   enemies/abyss_overlord.gd  深渊督军：扇形齐射 + 限转向速率的追踪弹
+  enemies/abyss_overlord_visual.gd 督军立绘：斗篷/兜帽发光眼/胸核/环绕法球/地面法阵/飘带（全程序化）
   weapons/weapon_data.gd     武器 Resource（类型/伤害/射程/间隔/连发/颜色）
   weapons/weapon_manager.gd  挂玩家：左键攻击、右键/Q 切枪、激光按住连发、F 自动索敌、suppressed 禁火
   weapons/melee_weapon.gd    刀：扇形范围瞬时判定（可多目标）
@@ -243,7 +259,7 @@ export_presets.cfg        Windows Desktop 导出预设（单文件 + 内嵌 pck�
 | 6 | 按 `F` 开自动战斗 | 角色自行索敌、追击，并用**当前武器**开火（切枪后立刻换招）；伤害数字与手动一致 |
 | 7 | 走到出生点上方的商人身上（90px 内）按 `E`，点第一件货（或按 `1`） | 货摊 3 件货，显示稀有度/名称/说明/价格；购买后金币减少、属性生效、该货位变"已售罄"；刷新价 `5 → 10` |
 | 8 | 挂机到第 3 波 | 橙色发光精英「碎裂督军」登场，带名字与 110×12 常驻血条 |
-| 9 | 挂机到第 5 波 | 粉色发光 Boss「章鱼喵」+ 2 护卫（九帧精灵 + 光环）；打到半血会泛红狂暴（提速、攻速提升） |
+| 9 | 挂机到第 5 波 | 粉色 Boss「章鱼喵」+ 2 护卫（九帧精灵：猫耳/猫须/ω 嘴/触须吸盘）；打到半血整只泛红狂暴（提速、攻速提升） |
 | 10 | `ESC` | 暂停菜单（继续 / 重开 / 回主菜单 / 退出），背景乐压低不静音 |
 | 11 | 继续挂机到死亡 | 结算面板显示击杀/金币/灵魂，灵魂入账 |
 | 12 | 回主菜单买"攻击/生命/移速" | 灵魂减少、等级 +1，重开一局应看到属性加成 |
@@ -336,8 +352,8 @@ Get-Content "$env:APPDATA\Godot\app_userdata\Rogue Incremental Demo\smoke_log.tx
 - **激光不用 RayCast2D 节点**：`RayCast2D.force_raycast_update()` 在非物理帧会使用上一物理帧的变换，
   鼠标点击时容易漏检；改为 `PhysicsRayQueryParameters2D` 直接查询（`mask=6`，排除玩家自身，
   起点从身体边缘外开始）。视觉上仍是瞬发射线 + 0.08s 渐隐
-- 精英/Boss 目前只有"体型 + 发光轮廓 + 常驻血条 + 半血狂暴"的差异，没有专属技能/召唤；
-  Boss 为近战，玩家仍可用激光远距离风筝（后续可给 Boss 加 Reposition 绕行）
+- 精英/Boss 的差异来自"体型 + 专属立绘 + 常驻血条 + 半血狂暴"，没有专属技能/召唤；
+  章鱼喵是近战，玩家仍可用激光远距离风筝（后续可给 Boss 加 Reposition 绕行）
 - 测试里的木桩只关 `_physics_process`（含状态机），保留物理体；若直接
   `process_mode = DISABLED`，木桩会从物理空间消失，导致箭矢/射线都检测不到
 - 导出用的是 **mono 模板**（本机只装了 mono 编辑器+模板）：产物约 105MB 单文件。纯 GDScript 工程不会加载 C# 程序集，

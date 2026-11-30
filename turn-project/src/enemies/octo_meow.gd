@@ -12,6 +12,8 @@ const SWEEP_HALF_ARC_DEG := 60.0
 const HIT_STOP_TRAUMA := 0.18
 
 var _visual: OctoMeowVisual = null
+## 狂暴变色只做一次（每次受伤都刷 modulate 会把受击白闪的观感冲掉）
+var _enrage_shown: bool = false
 ## 结算帧时锁定的攻击方向：动画要 0.08s 才结算，期间玩家会移动，
 ## 必须用出招瞬间的方向，否则会出现"转头追人打"的怪异手感
 var _pending_dir: Vector2 = Vector2.RIGHT
@@ -27,6 +29,9 @@ func _bind_visual() -> void:
 	if _visual:
 		_visual.sync_scale(body_radius)
 		_visual.sync_facing(Vector2.RIGHT.rotated(facing_angle))
+		if enraged:
+			_visual.set_enraged(true)
+			_enrage_shown = true
 
 func _physics_process(delta: float) -> void:
 	_unit_tick(delta)
@@ -35,6 +40,10 @@ func _physics_process(delta: float) -> void:
 	# 成长后体型同步（Boss 随波次变大）
 	_visual.sync_scale(body_radius)
 	_lift_hp_bar()
+	# 半血狂暴：整只 Boss 泛红（受击白闪由父节点 modulate 负责，互不覆盖）
+	if enraged and not _enrage_shown:
+		_enrage_shown = true
+		_visual.set_enraged(true)
 	# 攻击期间锁定视觉朝向：AttackState 每帧都会覆写 facing_angle，
 	# 若视觉跟着转，前扑动画会"贴脸拐弯"，方向锁定就白做了
 	var look := _pending_dir if _visual.is_attacking() else Vector2.RIGHT.rotated(facing_angle)
