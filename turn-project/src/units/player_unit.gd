@@ -27,6 +27,8 @@ var _base_move_speed: float = 110.0
 @onready var weapon_manager: WeaponManager = get_node_or_null("WeaponManager")
 
 func _ready() -> void:
+	# v6.0 像素立绘：真素材优先，缺失则用程序化占位（必须在 super() 之前注入）
+	_setup_pixel_look()
 	# 先叠上"局外成长"，再走基类初始化（基类会用 max_hp 回满血）
 	max_hp += GameManager.hp_bonus()
 	damage += GameManager.attack_bonus()
@@ -37,8 +39,22 @@ func _ready() -> void:
 	weapon_damage_bonus = damage - BASE_DAMAGE
 	if weapon_manager:
 		weapon_manager.weapon_changed.connect(_on_weapon_changed)
+		weapon_manager.fired.connect(_on_weapon_fired)
 		weapon_manager.auto_fire = auto_battle
 	weapon_changed.emit(current_weapon())
+
+## 玩家立绘解析：res://assets/pixel_mod/player/hero.png（+ _attack 帧）→ 程序化占位
+## 走 GameData 统一入口，才能让 Mod 换图与缓存逻辑跟敌人共用一套
+func _setup_pixel_look() -> void:
+	pixel_idle = GameData.sprite_for("hero", "player")
+	pixel_attack = GameData.sprite_for("hero", "player", true)
+	pixel_height = GameData.sprite_height("hero", "player")
+	pixel_art_scale = 1.15
+
+## 每次开火播一次攻击帧（三把武器共用，冷却由 WeaponManager 管）
+func _on_weapon_fired(_weapon: WeaponData) -> void:
+	if pixel_visual != null and pixel_visual.has_sprite():
+		pixel_visual.play_attack(attack_rate_mult)
 
 ## 当前武器（HUD 绑定/测试用）
 func current_weapon() -> WeaponData:

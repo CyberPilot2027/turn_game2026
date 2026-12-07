@@ -1,0 +1,51 @@
+# 像素素材替换目录（v6.0）
+
+游戏默认用**程序化生成的像素立绘**（`src/units/pixel_art.gd`，运行时画进 `ImageTexture`，
+不落盘、不需要导入）。把真素材 PNG 按下面的命名丢进本目录，就会**自动优先使用真素材**，
+不用改一行代码（`GameData.sprite_for()` 先查这里，查不到才回落程序化占位）。
+
+## 目录 / 命名
+
+```
+assets/pixel_mod/
+  enemies/   <art_id>.png   + <art_id>_attack.png     # 杂兵
+  bosses/    <art_id>.png   + <art_id>_attack.png     # 精英 / Boss
+  player/    hero.png       + hero_attack.png         # 玩家
+```
+
+- `art_id` 与 `data/enemies.json` 里的 `art` 字段一致（没写 `art` 的用 `game_data.gd::ENEMY_ART` 内置映射）
+- 没有 `_attack.png` 时，攻击帧**复用待机帧**（不会和其他立绘风格混搭）
+- 建议尺寸：32×32（大 Boss 可用 48×48 / 64×64）；必须是**透明背景 RGBA**
+- 素材默认**朝右**（往左走时引擎翻 `flip_h`）
+- 导入设置保持默认即可：代码里强制 `TEXTURE_FILTER_NEAREST`，放大不会糊
+- 换图后如果游戏里没刷新：`GameData.clear_sprite_cache()`（Mod 热更用）
+
+## 当前 art id 一览
+
+| 目录 | art id | 用到的敌人 |
+|---|---|---|
+| player | `hero` | 玩家（白金甲 + 红羽饰） |
+| enemies | `blue_drop` | `grunt` 啃噬者 |
+| enemies | `red_bat` | `skirmisher` 疾掠者 |
+| enemies | `gray_gunner` | `spitter` 刃射者 / `gray_gunner` 灰枪手 |
+| enemies | `egg_turtle` | `brute` 重甲兽 |
+| enemies | `blue_soldier` | `blue_grunt` 蓝甲兵 |
+| enemies | `purple_spider` | `silk_spider` 蛛网蛛 |
+| enemies | `purple_frog` | `bile_frog` 紫液蛙 |
+| enemies | `yellow_crab` | `carapace_crab` 铁甲蟹 |
+| enemies | `brain_monster` | `brain_gazer` 脑怪 |
+| enemies | `green_zombie` | `green_splitter` 绿僵 / `zombie_spawn` 小僵尸 |
+| bosses | `frostmourn` | `elite` 碎裂督军（精英） |
+| bosses | `mecha_twin` | `boss` 深渊暴君（Boss，48×48） |
+
+`octo_meow`（章鱼喵）与 `abyss_overlord`（深渊督军）自带手绘立绘（`hide_base_visual`），
+**不走**这套像素管线。
+
+## 导出占位图当参照
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode preview
+# 产物：build/pixel_art_preview/<id>_idle.png、<id>_attack.png、_sheet.png（4× 放大拼图）
+```
+
+照着一模一样的尺寸重画，覆盖到本目录即可完成替换。

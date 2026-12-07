@@ -107,6 +107,84 @@ static func _pick_weighted(pool: Array) -> int:
 static func _rarity_weight(rarity: String) -> float:
 	return float(RARITY_WEIGHT.get(rarity, 1.0))
 
+## ============================================================
+## 像素立绘（v6.0）
+## ------------------------------------------------------------
+## 优先级：res://assets/pixel_mod/<阵营>/<art>.png（真素材）
+##         → PixelArt 程序化占位图（同一 id 的 idle / _attack 两帧）
+## 真素材目录里只放了 idle 时，attack 帧复用 idle，绝不混搭两种画风。
+## ============================================================
+const PIXEL_MOD_DIR := "res://assets/pixel_mod/"
+## 敌人 id → 立绘 id（JSON 里显式写 "art" 可覆盖）
+const ENEMY_ART := {
+	"grunt": "blue_drop",
+	"skirmisher": "red_bat",
+	"spitter": "gray_gunner",
+	"brute": "egg_turtle",
+	"elite": "frostmourn",
+	"boss": "mecha_twin",
+}
+const PIXEL_SIDE_DIR := {
+	"minion": "enemies/",
+	"elite": "bosses/",
+	"boss": "bosses/",
+	"player": "player/",
+}
+
+static var _sprite_cache: Dictionary = {}
+
+## 取敌人立绘 id：JSON 的 "art" 优先，其次内置 id 映射，空串 = 不用像素外观
+static func enemy_art(d: Dictionary) -> String:
+	var explicit := String(d.get("art", ""))
+	if not explicit.is_empty():
+		return explicit
+	return String(ENEMY_ART.get(String(d.get("id", "")), ""))
+
+## 读 res://assets/pixel_mod/<rel>；不存在 / 未导入都返回 null（不报错，交给程序化兜底）
+static func load_sprite(rel_path: String) -> Texture2D:
+	var path := PIXEL_MOD_DIR + rel_path
+	if not ResourceLoader.exists(path):
+		return null
+	return load(path) as Texture2D
+
+## 解析一张立绘（带缓存：同屏 40 只怪只查一次文件系统）
+static func sprite_for(art_id: String, side: String, attack: bool = false) -> Texture2D:
+	if art_id.is_empty():
+		return null
+	var key := "%s|%s|%s" % [art_id, side, "atk" if attack else "idle"]
+	if _sprite_cache.has(key):
+		return _sprite_cache[key]
+	var sub := String(PIXEL_SIDE_DIR.get(side, "enemies/"))
+	var tex: Texture2D = load_sprite("%s%s.png" % [sub, art_id])
+	if tex != null:
+		if attack:
+			var atk := load_sprite("%s%s_attack.png" % [sub, art_id])
+			if atk != null:
+				tex = atk
+	else:
+		tex = PixelArt.texture(art_id, "attack" if attack else "idle")
+	_sprite_cache[key] = tex
+	return tex
+
+## 与 sprite_for 配套的原始像素高；0 = 用贴图自身高度（真素材 / 未知 id）
+static func sprite_height(art_id: String, side: String) -> float:
+	if art_id.is_empty():
+		return 0.0
+	var hkey := "h|%s|%s" % [art_id, side]
+	if _sprite_cache.has(hkey):
+		return float(_sprite_cache[hkey])
+	var sub := String(PIXEL_SIDE_DIR.get(side, "enemies/"))
+	var h := 0.0
+	if load_sprite("%s%s.png" % [sub, art_id]) == null and PixelArt.has(art_id):
+		h = float(PixelArt.canvas_size(art_id))
+	_sprite_cache[hkey] = h
+	return h
+
+## Mod 热更 / 换图后清空（真素材与程序化图都重新解析）
+static func clear_sprite_cache() -> void:
+	_sprite_cache.clear()
+	PixelArt.clear_cache()
+
 static func _load_json(path: String) -> Variant:
 	if not FileAccess.file_exists(path):
 		push_error("数据文件不存在: %s" % path)

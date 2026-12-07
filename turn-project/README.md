@@ -1,10 +1,12 @@
-# Rogue Incremental Demo（肉鸽增量战斗原型 v4.0）
+# Rogue Incremental Demo（肉鸽增量战斗原型 v6.0）
 
 Godot 4.x + GDScript 实现的**肉鸽（roguelike）× 增量（incremental）**战斗原型：
 波次战斗 + 局内/局外双层成长 + Steering 高级移动 + 分层状态机 + 暂停/结算流程 +
 **左键三武器攻击（刀 / 弓 / 激光）** + **每 3 波精英、每 5 波 Boss**。
 `F` 自动战斗复用同一套武器与冷却（自动索敌，不会比手动打得更快）。
-**无任何外部美术与音频素材**：所有图形用 `_draw()` 程序化绘制，音效用 16bit PCM 运行时合成。
+**无任何外部美术与音频素材**：地图与特效用 `_draw()` 程序化绘制，敌人/玩家立绘是
+**运行时生成的 32×32 像素精灵**（`src/units/pixel_art.gd`，支持同名 PNG 一键替换），
+音效用 16bit PCM 运行时合成。
 
 ---
 
@@ -27,9 +29,11 @@ Godot 4.x + GDScript 实现的**肉鸽（roguelike）× 增量（incremental）*
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1                # headless 冒烟测试（默认）
-powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode editor   # 打开编辑器，按 F5 手动试玩
-powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode game     # 直接启动游戏
-powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode export   # 导出 Windows 单文件 exe
+powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode pixel   # 像素立绘自检（约 2s）
+powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode preview # 导出立绘 PNG（挑图/给美术参照）
+powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode editor  # 打开编辑器，按 F5 手动试玩
+powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode game    # 直接启动游戏
+powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode export  # 导出 Windows 单文件 exe
 ```
 
 脚本依次找 `-GodotExe` 参数 → `$env:GODOT_BIN` → `C:\Program Files\Godot` → `D:\Godot` →
@@ -186,6 +190,8 @@ src/
   units/unit_base.gd         单位基类：HP/护甲/暴击/吸血/感知/攻击/阶级外观/Boss 狂暴/FX
   units/player_unit.gd       玩家：WASD + Steering + 冲刺 + 自动战斗（当前武器）+ 局内升级 + 武器加成
   units/unit_visual.gd       程序化外观（圆/方/菱形/三角 + 朝向指示 + 精英/Boss 光环）
+  units/pixel_art.gd         程序化像素立绘工厂：13 张 32×32（Boss 48×48）待机/攻击帧，运行时画进 ImageTexture + 静态缓存
+  units/pixel_sprite_visual.gd 把像素立绘贴到单位：NEAREST 过滤 / 按碰撞半径定尺寸 / 底部对齐 / 攻击帧限时 / 受击闪白 / 狂暴染红
   units/unit_state_machine.gd + states/    HFSM：Idle/Chase/Attack/Flee/Reposition
   units/steering/steering_component.gd     Seek/Flee/Separation/Avoidance/Orbit/Wander
   enemies/enemy_scaler.gd    精英/Boss 波次成长曲线（HP 二次曲线 + 速度/体型软上限）
@@ -207,8 +213,14 @@ src/
   shop/shop_manager.gd    商店逻辑：3 货位 / 售罄占位 / 付费刷新（5·N）/ 波次换货
   world/merchant.gd       固定商人：光圈摊位程序化绘制 + 交互范围 + 按 E 开摊
   ui/    hud / shop_ui / pause_manager / pause_menu / run_summary / main_menu
+assets/
+  pixel_mod/              替换用像素素材目录（enemies/ bosses/ player/）+ README 说明命名规则
 tests/
   smoke_test.tscn + .gd    headless 冒烟测试（波次/武器/精英/Boss/暂停/商店购买/死亡结算）
+  pixel_art_test.tscn + .gd headless 像素立绘自检（贴图生成/数据映射/外观绑定/玩家立绘/分裂死亡）
+tools/
+  run_tests.ps1            一键脚本（smoke / pixel / preview / game / editor / export）
+  export_pixel_art.gd      把程序化立绘导出成 4× 放大 png + 拼图（--script 运行）
 export_presets.cfg        Windows Desktop 导出预设（单文件 + 内嵌 pck）
 ```
 
@@ -238,6 +250,22 @@ export_presets.cfg        Windows Desktop 导出预设（单文件 + 内嵌 pck�
 | 背景乐 | `SfxManager._make_bgm()` 运行时合成 8s 循环（Am-F-C-G，低音 + 琶音），`process_mode = ALWAYS` 所以暂停时不停；暂停/结算时 `set_bgm_ducked(true)` 把音量从 `-18dB` 压到 `-30dB`（不静音） |
 | 面板入场 | `PauseMenu.pop_in()` / `RunSummary.pop_in()` 用 `TWEEN_PAUSE_PROCESS`，0.15~0.22s 缩放淡入 |
 | 转向调试 | `UnitBase.debug_steering = true`（运行时只会画线，关闭时零开销）；或命令行 `-- --debug-steering` 一次打开全部单位：画 velocity 箭头 / 分离半径 / ShapeCast 探测线 |
+
+### 像素立绘（v6.0）
+| 层 | 文件 | 说明 |
+|---|---|---|
+| 生成 | `src/units/pixel_art.gd` | 纯代码画像素：`_rect` / `_disc` / `_disc_grad` / `_outline`（1px 描边）。13 个 art id，每张有待机 + 攻击两帧，攻击帧靠**后坐 + 枪口火光 + 姿态偏移**区分。首次访问时生成 `ImageTexture` 并静态缓存（`_cache`），之后零开销 |
+| 绑定 | `src/units/pixel_sprite_visual.gd` | `Sprite2D` 子节点：`TEXTURE_FILTER_NEAREST`、按碰撞半径算 `pixel_art_scale`（`sprite 高 = 2r × scale`）、**底部对齐**（精灵底边贴单位脚下）、`flip_h` 跟随朝向、攻击帧只显示 `attack_frame_time` 秒、受击 `modulate` 闪白、狂暴整体染红 |
+| 注入 | `src/core/main.gd::_apply_pixel_look()` | 刷怪时读 `data.art` / `ENEMY_ART` 内置映射 → `pixel_idle/pixel_attack/pixel_height/pixel_art_scale`，再 `add_child`。JSON 里写 `art_scale` 可单独放大某只怪 |
+| 玩家 | `src/units/player_unit.gd` | 用独立 art id `hero`（白金甲 + 金盔 + 红羽饰），**故意和蓝甲兵 `blue_soldier` 不同色**，防止混在杂兵堆里找不到自己 |
+| 替换 | `assets/pixel_mod/{enemies,bosses,player}/<art_id>.png` | `GameData.sprite_for()` 先找真素材，找不到才回落程序化占位；有 `_attack.png` 就用，没有就复用待机帧。命名规则见 `assets/pixel_mod/README.md` |
+
+- 原有的程序化外观（`unit_visual.gd` 的圆/方/菱形 + 朝向指示）仍然保留并垫在像素精灵下，
+  **玩家脚下的阵营光环半径会按 `pixel_art_scale` 放大**（`r × scale + 6`），不会被大立绘盖住
+- `octo_meow`（章鱼喵）与 `abyss_overlord`（深渊督军）在 `enemies.json` 里标了 `hide_base_visual`，
+  走各自的 `_visual.gd` 手绘立绘，**不注入**像素精灵
+- 想看图不用开游戏：`-Mode preview` 会把全套立绘导出成 4× 放大的 png，
+  `build/pixel_art_preview/_sheet.png` 是一张两行拼图（上排待机 / 下排攻击）
 
 ## 5. 测试
 
@@ -313,6 +341,25 @@ Get-Content "$env:APPDATA\Godot\app_userdata\Rogue Incremental Demo\smoke_log.tx
 - BGM 压低：暂停 `bgm_ducked=true vol=-30.0dB` → 恢复 `bgm_ducked=false vol=-18.0dB`
 - 同型速度浮动：6 只同型 `min=90.6 max=100.9 均值=97.0`（离差 -6.6%/+4.0%，落在 ±8% 内）
 
+### 5.3 headless 像素立绘自检
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode pixel
+# 等价于：godot --headless --path . res://tests/pixel_art_test.tscn
+```
+
+约 2 秒跑完，退出码 0 即通过；日志在 `user://pixel_art_test_log.txt`。分四段：
+
+| 段 | 校验内容 |
+|---|---|
+| 1. 程序化贴图 | 13 个 art id 全部可生成、画布尺寸对（32×32，`mecha_twin` 48×48）、不透明像素 ≥ 80（防止画空）、攻击帧与待机帧**逐像素不同**、同 id 二次访问命中静态缓存（同一实例）、未知 id 返回 `null` |
+| 2. 数据映射 | `GameData.enemy_art()` 内置映射、`sprite_for()` 取到对应贴图、`sprite_height()` 原始像素高、`clear_sprite_cache()` 后仍能重新解析 |
+| 3. 外观绑定 | 实例化 `enemy.tscn` + 注入像素字段 → `Sprite2D.texture` 正确、`TEXTURE_FILTER_NEAREST`、`scale` 与 `pixel_art_scale` 一致、精灵底边对齐脚下、`flip_h` 随朝向、攻击帧到点自动回落待机、受击闪白、狂暴染红、精英血条位置随立绘高度上移；**反向用例**：不注入时回落到几何外观且 `has_pixel_sprite() == false` |
+| 4. 玩家 / 分裂 | 玩家用 `hero` 立绘（≠ 蓝甲兵）、`PlayerUnit` 已挂像素精灵；刷 `green_splitter` → 打死 → **先**分裂出 2 只 `zombie_spawn`（HP = 父 HP × `split_hp_scale`、金币压到 1、不会再分裂、血条 `max` 与血量一致、子代同样带立绘）**再**判清波 |
+
+> 分裂必须先于 `_check_wave_clear`：否则场面已"清空"，子代成了永远打不完的孤儿。
+> 这条顺序在 `main.gd::_on_enemy_died` 里，测试第 4 段就是它的回归护栏。
+
 ## 6. 常调参数速查
 
 | 想改什么 | 改哪里 |
@@ -339,10 +386,18 @@ Get-Content "$env:APPDATA\Godot\app_userdata\Rogue Incremental Demo\smoke_log.tx
 | 背景乐 | `sfx_manager.gd::_make_bgm()`（和弦表 / BPM / 音量 `BGM_BASE_DB` `BGM_DUCK_DB`） |
 | 敌人速度浮动 | `main.gd::_spawn_from_data` 里的 `randf_range(0.92, 1.08)` |
 | 转向调试线 | `UnitBase.debug_steering`（Inspector 勾选），或启动加 `-- --debug-steering` |
+| 立绘大小 | `main.gd::_apply_pixel_look()` 的默认 `art_scale`（1.15）；单只怪可在 `enemies.json` 里写 `art_scale` |
+| 立绘"分辨率" | `pixel_art.gd::CANVAS`（32 改成 48/64 等于提一档细节，所有画法坐标要一并放大） |
+| 立绘画法 / 配色 | `pixel_art.gd` 的 `_art_xxx()` 与 `_XXX_PALETTE`（改色板即可整体换皮，如 `_HERO_PALETTE`） |
+| 攻击帧停留 | `pixel_sprite_visual.gd::attack_frame_time`（默认 0.14s，实际再除以攻速倍率） |
+| 换真素材 | 同名 PNG 丢进 `assets/pixel_mod/{enemies,bosses,player}/`（命名见该目录 README） |
+| 死亡分裂 | `data/enemies.json` 的 `split_count` / `split_hp_scale` / `split_enemy`（默认绿僵 2 只 ×0.30） |
 
 ## 7. 已知取舍
 
-- 美术/音效 100% 程序化生成，属于"先跑通手感"的占位方案，后续替换真实素材即可
+- 美术/音效 100% 程序化生成，属于"先跑通手感"的占位方案：敌人/玩家立绘是运行时画的
+  32×32 像素精灵（`pixel_art.gd`），**替换通道已经打通**——同名 PNG 丢进 `assets/pixel_mod/`
+  即覆盖，无需改代码；音效仍是 PCM 合成，后续可直接换成音频文件
 - 障碍物为静态散布，敌人避障用 ShapeCast 前方探测，未做完整寻路（够用但会有绕行迟滞）
 - 掉落物只被玩家吸附；不捡的金币 30s 后消失
 - 敌我感知每 0.15s 才刷新一次靶子（性能考虑）

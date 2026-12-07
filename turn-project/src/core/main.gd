@@ -286,10 +286,26 @@ func _spawn_from_data(data: Dictionary) -> UnitBase:
 	e.is_boss = rank == "boss"
 	e.display_name = String(data.get("name", ""))
 	e.detect_range = 2600.0
+	e.split_count = int(data.get("split_count", 0))
+	e.split_hp_scale = float(data.get("split_hp_scale", 0.3))
+	e.split_enemy_id = String(data.get("split_enemy", ""))
+	_apply_pixel_look(e, data, rank)
 	units_root.add_child(e)
 	e.global_position = _pick_spawn_point(560.0, 780.0) if is_rank else _pick_spawn_point()
 	e.died.connect(_on_enemy_died)
 	return e
+
+## v6.0 像素立绘注入：JSON 的 art / art_scale → 真素材优先，缺失用程序化占位。
+## 必须在 add_child 之前写入（_ready 里会据此创建 PixelVisual 并算体型）。
+## 没有 art 的敌人（章鱼喵 / 深渊督军自带手绘外观）自动跳过。
+func _apply_pixel_look(e: UnitBase, data: Dictionary, rank: String) -> void:
+	var art := GameData.enemy_art(data)
+	if art.is_empty():
+		return
+	e.pixel_idle = GameData.sprite_for(art, rank)
+	e.pixel_attack = GameData.sprite_for(art, rank, true)
+	e.pixel_height = GameData.sprite_height(art, rank)
+	e.pixel_art_scale = float(data.get("art_scale", 1.15))
 
 func _pick_spawn_point(min_dist: float = 440.0, max_dist: float = 700.0) -> Vector2:
 	var center: Vector2 = player.global_position if (player and is_instance_valid(player)) else Vector2.ZERO
@@ -459,7 +475,29 @@ func _on_enemy_died(unit: UnitBase) -> void:
 		SfxManager.play("wave", 0.02, 0.0)
 	elif unit.is_elite:
 		hud.show_banner("精英已击杀", Color(1.0, 0.8, 0.42))
+	# 分裂：绿僵被打碎后裂成小僵尸。必须在 _check_wave_clear 之前生成，
+	# 否则"最后一只怪死了"会先判定清场，子代凭空冒出来却不计入本波
+	if unit.split_count > 0 and not unit.split_enemy_id.is_empty():
+		_spawn_split_children(unit)
 	call_deferred("_check_wave_clear")
+
+## 死亡分裂：子代沿用父体位置，血量按 split_hp_scale 缩小，掉落压到 1 金币
+func _spawn_split_children(unit: UnitBase) -> void:
+	var data: Variant = GameData.enemies().get(unit.split_enemy_id)
+	if not (data is Dictionary) or (data as Dictionary).is_empty():
+		push_warning("分裂子代原型不存在: %s" % unit.split_enemy_id)
+		return
+	var hp := maxi(1, int(round(float(unit.max_hp) * unit.split_hp_scale)))
+	for i in unit.split_count:
+		var child := _spawn_from_data(data)
+		if child == null:
+			continue
+		child.max_hp = hp
+		child.current_hp = hp
+		child.coin_value = 1
+		child.refresh_hp_bar()
+		var angle := TAU * float(i) / float(maxi(1, unit.split_count))
+		child.global_position = unit.global_position + Vector2(cos(angle), sin(angle)) * 22.0
 
 # ============================================================
 # 结算

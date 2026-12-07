@@ -19,6 +19,18 @@ func _draw() -> void:
 			_draw_steering_debug(u)
 		return
 	var col: Color = u.body_color
+	# 像素立绘单位（v6.0）：几何体全部短路，只保留玩家阵营环 / 精英光环 / 调试可视化。
+	# 立绘本身画在 PixelVisual 里（同级节点，在 Visual 之后 add，天然盖在光环上方）。
+	if u.has_pixel_sprite():
+		if u.faction == "players":
+			# 立绘比碰撞圈大，阵营环必须跟着放大，否则被立绘盖住
+			draw_arc(Vector2.ZERO, r * u.pixel_art_scale + 6.0, 0.0, TAU, 32,
+				Color(0.6, 0.95, 1.0, 0.55), 2.0, true)
+		if u.is_elite or u.is_boss:
+			_draw_special_aura(u, r)
+		if u.debug_steering:
+			_draw_steering_debug(u)
+		return
 	var pts := _shape_points(u.shape_kind, r)
 	if pts.size() < 3:
 		return

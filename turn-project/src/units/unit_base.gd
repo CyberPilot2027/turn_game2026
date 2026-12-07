@@ -29,6 +29,22 @@ const PROJECTILE_PATH := "res://scenes/units/projectile.tscn"
 ## 使用精灵贴图的单位（如章鱼喵）关掉程序化几何体，只保留精英 / Boss 光环
 @export var hide_base_visual: bool = false
 
+@export_group("像素立绘")
+## 立绘由 main.gd / 子类在 add_child 之前注入；为空 = 该单位不用像素外观（回落几何体）
+@export var pixel_idle: Texture2D = null
+@export var pixel_attack: Texture2D = null
+## 程序化立绘的原始像素高（0 = 用贴图自身高度；真素材请留 0）
+@export var pixel_height: float = 0.0
+## 立绘相对碰撞圈的放大倍率。必须显式配置：48px 立绘按半径缩放会小于判定圈
+@export var pixel_art_scale: float = 1.0
+
+@export_group("分裂")
+## 死亡后分裂出的子代数量 / 子代血量比例（绿僵用，在 main._on_enemy_died 里生成）
+@export var split_count: int = 0
+@export var split_hp_scale: float = 0.3
+## 子代原型 id（data/enemies.json 的 key）；为空表示不分裂
+@export var split_enemy_id: String = ""
+
 @export_group("阶级")
 ## 精英/Boss 由波次系统（main.gd）在 add_child 前写入，用于外观强化与血条
 @export var is_elite: bool = false
@@ -71,6 +87,8 @@ var _regen_accum: float = 0.0
 @onready var hp_bar: ProgressBar = get_node_or_null("HPBar")
 @onready var name_label: Label = get_node_or_null("NameLabel")
 @onready var visual: Node2D = get_node_or_null("Visual")
+@onready var pixel_visual: PixelSpriteVisual = get_node_or_null("PixelVisual")
+
 @onready var collision_shape: CollisionShape2D = get_node_or_null("CollisionShape2D")
 @onready var state_machine: UnitStateMachine = get_node_or_null("StateMachine")
 
@@ -85,6 +103,7 @@ func _ready() -> void:
 	current_hp = max_hp
 	_setup_shapes()
 	_apply_rank_look()
+	_setup_pixel_visual()
 	_update_hp_bar()
 	if steering:
 		steering.max_speed = move_speed
@@ -111,6 +130,14 @@ func _unit_tick(delta: float) -> void:
 	if _scan_accum >= 0.15:
 		_scan_accum = 0.0
 		_refresh_perception()
+	_sync_pixel_visual()
+
+## 像素立绘每帧同步：体型（Boss 随波次变大）+ 朝向（flip_h）
+func _sync_pixel_visual() -> void:
+	if pixel_visual == null or not pixel_visual.has_sprite():
+		return
+	pixel_visual.sync_scale(body_radius)
+	pixel_visual.set_facing(Vector2.RIGHT.rotated(facing_angle))
 
 ## 形状按 body_radius 实例化，避免同场景多实例共享同一个 shape 资源
 func _setup_shapes() -> void:
@@ -173,6 +200,29 @@ func _apply_rank_look() -> void:
 		name_label.visible = true
 
 # ============================================================
+# 像素立绘（v6.0）
+# ============================================================
+## 有贴图才算"像素单位"：UnitVisual 与血条据此切换绘制策略
+func has_pixel_sprite() -> bool:
+	return pixel_visual != null and pixel_visual.has_sprite()
+
+## 贴图注入后建/绑定 PixelVisual。必须在 _ready 里调用（此时 body_radius 已定）
+func _setup_pixel_visual() -> void:
+	if pixel_idle == null:
+		if pixel_visual != null:
+			pixel_visual.visible = false
+		return
+	if pixel_visual == null:
+		var node := PixelSpriteVisual.new()
+		node.name = "PixelVisual"
+		add_child(node)
+		pixel_visual = node
+	pixel_visual.visible = true
+	pixel_visual.bind(pixel_idle, pixel_attack, pixel_height, pixel_art_scale)
+	pixel_visual.sync_scale(body_radius)
+	pixel_visual.set_facing(Vector2.RIGHT.rotated(facing_angle))
+
+# ============================================================
 # 精英 / Boss 外观（在 add_child 之后调用）
 # ============================================================
 ## 分组登记 + 血条加宽加深。子类（如章鱼喵）可覆写后 super(wave)，
@@ -191,6 +241,10 @@ func apply_special_visuals(_wave: int) -> void:
 		hp_bar.offset_left = -w * 0.5
 		hp_bar.offset_right = w * 0.5
 		var top: float = -(body_radius + 32.0)
+		# 像素立绘比碰撞圈高（美术留白 + art_scale）：血条必须顶到立绘上方
+		if has_pixel_sprite():
+			top = -(pixel_visual.visual_top_offset() + 12.0)
+
 		hp_bar.offset_top = top
 		hp_bar.offset_bottom = top + (13.0 if is_boss else 9.0)
 		if is_boss:
@@ -207,6 +261,10 @@ func _update_hp_bar() -> void:
 		hp_bar.visible = current_hp > 0
 	else:
 		hp_bar.visible = current_hp > 0 and current_hp < max_hp
+
+## 外部改过 max_hp / current_hp 后刷新（分裂子代、波次缩放、调试木桩都用它）
+func refresh_hp_bar() -> void:
+	_update_hp_bar()
 
 ## 感知：找最近的敌对单位 + 缓存同阵营同伴（供 Separation 使用）
 func _refresh_perception() -> void:
@@ -343,6 +401,8 @@ func _enrage() -> void:
 	attack_rate_mult *= 1.35
 	body_color = Color(1.0, 0.30, 0.24)
 	aura_color = Color(1.0, 0.16, 0.12, 0.95)
+	if pixel_visual != null:
+		pixel_visual.set_enraged(true)
 	CombatFx.popup_text(get_parent(), global_position + Vector2(0, -body_radius - 32.0),
 		"狂暴！", Color(1.0, 0.42, 0.3))
 	SfxManager.play("wave", 0.03, -3.0)
@@ -374,8 +434,12 @@ func die() -> void:
 
 ## 受击白闪
 func _flash() -> void:
+	# 像素单位：白闪交给子精灵的 modulate（父 Visual 的留给几何体 / 光环）
+	if pixel_visual != null and pixel_visual.has_sprite():
+		pixel_visual.flash()
 	if visual == null:
 		return
+
 	visual.modulate = Color(2.2, 2.2, 2.2)
 	var tw := create_tween()
 	tw.tween_property(visual, "modulate", Color.WHITE, 0.16)

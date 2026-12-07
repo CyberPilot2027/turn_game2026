@@ -1,4 +1,4 @@
-[gd_scene load_steps=13 format=3]
+[gd_scene load_steps=14 format=3]
 
 [ext_resource type="Script" path="res://src/units/player_unit.gd" id="1_player"]
 [ext_resource type="Script" path="res://src/units/unit_visual.gd" id="2_visual"]
@@ -8,6 +8,8 @@
 [ext_resource type="Script" path="res://src/weapons/melee_weapon.gd" id="6_melee"]
 [ext_resource type="Script" path="res://src/weapons/bow_weapon.gd" id="7_bow"]
 [ext_resource type="Script" path="res://src/weapons/laser_weapon.gd" id="8_laser"]
+[ext_resource type="Script" path="res://src/units/pixel_sprite_visual.gd" id="9_pixel"]
+
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_body"]
 radius = 17.0
@@ -46,6 +48,9 @@ shape_kind = "circle"
 
 [node name="Visual" type="Node2D" parent="."]
 script = ExtResource("2_visual")
+
+[node name="PixelVisual" type="Node2D" parent="."]
+script = ExtResource("9_pixel")
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="."]
 shape = SubResource("CircleShape2D_body")

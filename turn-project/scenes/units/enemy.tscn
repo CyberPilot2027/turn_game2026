@@ -1,4 +1,4 @@
-[gd_scene load_steps=14 format=3]
+[gd_scene load_steps=15 format=3]
 
 [ext_resource type="Script" path="res://src/units/unit_base.gd" id="1_unit"]
 [ext_resource type="Script" path="res://src/units/unit_visual.gd" id="2_visual"]
@@ -9,6 +9,8 @@
 [ext_resource type="Script" path="res://src/units/states/attack_state.gd" id="7_attack"]
 [ext_resource type="Script" path="res://src/units/states/flee_state.gd" id="8_flee"]
 [ext_resource type="Script" path="res://src/units/states/reposition_state.gd" id="9_repos"]
+[ext_resource type="Script" path="res://src/units/pixel_sprite_visual.gd" id="10_pixel"]
+
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_body"]
 radius = 14.0
@@ -38,6 +40,9 @@ script = ExtResource("1_unit")
 
 [node name="Visual" type="Node2D" parent="."]
 script = ExtResource("2_visual")
+
+[node name="PixelVisual" type="Node2D" parent="."]
+script = ExtResource("10_pixel")
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="."]
 shape = SubResource("CircleShape2D_body")
