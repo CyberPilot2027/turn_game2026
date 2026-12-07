@@ -5,6 +5,7 @@ extends RefCounted
 
 const DAMAGE_SCENE := preload("res://scenes/fx/damage_number.tscn")
 const SLASH_SCENE := preload("res://scenes/fx/slash.tscn")
+const HIT_SPARK_SCRIPT := preload("res://src/fx/hit_spark_fx.gd")
 
 ## 飘出伤害数字（is_crit 时更大更黄）
 static func damage_number(host: Node, world_pos: Vector2, amount: int, is_crit: bool = false) -> void:
@@ -24,14 +25,35 @@ static func popup_text(host: Node, world_pos: Vector2, content: String, color: C
 	n.global_position = world_pos
 	n.setup_text(content, color)
 
-## 近战斩击弧
-static func slash(host: Node, world_pos: Vector2, angle: float, radius: float, color: Color) -> void:
+## 近战斩击弧（angle 为中心角，radius 为弧长；v7.1 起可传 alpha 画"落空弱弧"）
+static func slash(host: Node, world_pos: Vector2, angle: float, radius: float, color: Color,
+		alpha: float = 1.0) -> void:
 	if host == null or not is_instance_valid(host):
 		return
 	var s := SLASH_SCENE.instantiate()
 	host.add_child(s)
 	s.global_position = world_pos
-	s.setup(angle, radius, color)
+	s.setup(angle, radius, color, alpha)
+
+## 扇形弧光：判定回放专用 —— 中心角 / 半角 / 半径 全部由判定结果给出
+## 调用方不传"猜出来的值"，因此不会出现"弧扫到敌人却没伤害"
+static func slash_arc(host: Node, world_pos: Vector2, center_angle: float, half_arc: float,
+		radius: float, color: Color, alpha: float = 1.0) -> void:
+	if host == null or not is_instance_valid(host):
+		return
+	var s := SLASH_SCENE.instantiate()
+	host.add_child(s)
+	s.global_position = world_pos
+	s.setup_arc(center_angle, half_arc, radius, color, alpha)
+
+## 命中火花：位置必须是真实受击点；没打中就不该有
+static func hit_spark(host: Node, world_pos: Vector2, color: Color) -> void:
+	if host == null or not is_instance_valid(host):
+		return
+	var fx: Node2D = HIT_SPARK_SCRIPT.new()
+	host.add_child(fx)
+	fx.global_position = world_pos
+	fx.setup(color)
 
 ## 死亡迸散粒子
 static func death_burst(host: Node, world_pos: Vector2, color: Color, radius: float) -> void:

@@ -40,9 +40,12 @@ func _on_body_entered(body: Node) -> void:
 				attacker.strike(victim, damage)
 			else:
 				victim.take_damage(damage, false)
+			# v7.1：火花只在"真受伤"的这一下生成，位置 = 受害者本体
+			CombatFx.hit_spark(get_parent(), victim.global_position, color)
 		queue_free()
 		return
 	# 障碍物 / 竞技场墙：箭矢直接消失（避免穿模后继续飞）
+	# v7.1：撞墙没有伤害，所以也**不生成**命中火花（不给"打中了"的假反馈）
 	var static_body := body as StaticBody2D
 	if static_body != null and (static_body.collision_layer & 4) != 0:
 		_hit = true

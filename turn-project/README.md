@@ -1,4 +1,4 @@
-# Rogue Incremental Demo（肉鸽增量战斗原型 v6.9）
+# Rogue Incremental Demo（肉鸽增量战斗原型 v7.1）
 
 Godot 4.x + GDScript 实现的**肉鸽（roguelike）× 增量（incremental）**战斗原型：
 波次战斗 + 局内/局外双层成长 + Steering 高级移动 + 分层状态机 + 暂停/结算流程 +
@@ -302,6 +302,36 @@ powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode knife `
 - 弧光 / HUD 武器文本 / 刀身荧光 都取 `knife.tres::icon_color`（品红 `(1, 0.30, 0.85)`），
   改一处三处一起变
 
+### 攻击特效 = 判定的回放（v7.1）
+
+> 旧写法：判定用 `half_arc / reach`，特效用"命中就画全径、落空就画半径"的猜测值 —— 两边一脱节，
+> 就会出现「弧明明扫在敌人身上却没伤害」和「伤害跳了但看不见弧」。
+> 新写法：`attack()` 判定时把每个命中者的真实几何记下来，`_sync_fx()` **只用这份记录**作图。
+
+| 层 | 文件 | 说明 |
+|---|---|---|
+| 刀判定 | `src/weapons/melee_weapon.gd` | `HitRecord{pos, dist, angle}` 逐条记录判定真相；命中吃满 `body_radius`（旧版 0.6 系数取消）；`_sync_fx()` 是唯一的特效出口 |
+| 弧光 | `src/fx/slash_fx.gd` | 新增 `setup_arc(中心角, 半角, 半径, 颜色, 透明度)`；旧 `setup()` 保留（敌人近战仍画 110° 挥砍感）。`arc_center / arc_half / arc_radius / arc_alpha` 公开给测试核对 |
+| 火花 | `src/fx/hit_spark_fx.gd` | 0.15s 四芒星，只在**真的扣了血**时生成，位置 = 受害者坐标 |
+| 工具 | `src/fx/combat_fx.gd` | `slash(..., alpha)` / `slash_arc(...)` / `hit_spark(...)`；弧与火花分别进 `fx_slash` / `fx_spark` 组 |
+
+三条硬规则：
+
+1. **特效只从命中数据生成** —— `_sync_fx()` 的入参就是判定结果，特效层没有"自己拍一个"的机会
+2. **判定不过度保守** —— 敌人半径用全额 `body_radius`，弧压到身体边缘就算命中，不再"贴脸空挥"
+3. **落空必须长得不一样** —— 半径 = `reach`、透明度 `0.45` 的弱弧，**没有火花**，一眼分辨"没砍到"
+
+| 武器 | 同步点 |
+|---|---|
+| 🗡️ 刀 | 弧中心 = 命中扇区中心；半角 = 扇区半宽 + 判定半角 × 0.15；半径 = 最远命中 + 10；每个命中者一个火花 |
+| 🏹 弓 | 箭在 `body_entered` 里结算伤害**之后**才生成火花；撞墙 / 超射程消散 → 无火花 |
+| ⚡ 激光 | 光束终点本来就是射线真实命中点（打多远画多远）；只有打中敌人（真扣血）才补火花 |
+
+- 没上 hit-stop：本项目打击感走 `CameraShake` + 受击闪白 + 伤害数字；`Engine.time_scale`
+  会连带影响暂停/结算与自动化测试里的计时器，收益不如风险
+- 敌人近战（`unit_base.gd::_melee_strike`）仍是固定弧：那是给玩家看的**起手预告**，
+  故意允许"挥空"，不参与同步
+
 ## 5. 测试
 
 ### 5.1 编辑器内手动测试（推荐先跑一遍）
@@ -375,6 +405,9 @@ Get-Content "$env:APPDATA\Godot\app_userdata\Rogue Incremental Demo\smoke_log.tx
 - 相机震动：`shake(0.6)` → `trauma=0.58 offset=(-0.41,-1.51)` → 1s 后 `trauma=0.000 offset=(0.00,0.00)`
 - BGM 压低：暂停 `bgm_ducked=true vol=-30.0dB` → 恢复 `bgm_ducked=false vol=-18.0dB`
 - 同型速度浮动：6 只同型 `min=90.6 max=100.9 均值=97.0`（离差 -6.6%/+4.0%，落在 ±8% 内）
+- 特效同步（v7.1）：刀命中 2 只木桩 → 真实受伤 2 / 火花 2，弧半径 `36.7 + 10 = 46.7`、半角 39.4°、
+  全部命中点被罩住（`溢出 0.00°`）；刀落空 → 火花 0、弱弧透明度 `0.45`、半径 = `reach 35`；
+  弓 1 命中 → 1 火花；激光 1 命中 → 1 火花，火花落在木桩体表 `16.0px`（= 碰撞半径）
 
 ### 5.3 headless 像素立绘自检
 

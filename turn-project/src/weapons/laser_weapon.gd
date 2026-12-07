@@ -20,25 +20,31 @@ func attack(data: WeaponData, origin: Vector2, target_pos: Vector2) -> void:
 	# 从身体边缘外开始，避免起点落在自身碰撞体内部
 	var start := origin + dir * (player.body_radius + 2.0)
 	var end := start + dir * data.range_length
+	var struck_enemy := false
 	var space := get_world_2d().direct_space_state
 	if space != null:
 		var query := PhysicsRayQueryParameters2D.create(start, end, HIT_MASK, [player.get_rid()])
 		var hit := space.intersect_ray(query)
 		if not hit.is_empty():
+			# v7.1：光束终点 = 真正被挡住/命中的位置，打多远画多远
 			end = hit.get("position", end)
 			var collider: Variant = hit.get("collider")
 			if collider is UnitBase:
 				var victim: UnitBase = collider
 				if victim.alive and victim.is_in_group("enemies"):
 					player.strike(victim, player.weapon_damage_for(data.damage))
+					struck_enemy = true
 
-	_spawn_fx(start, end, data.icon_color)
+	_spawn_fx(start, end, data.icon_color, struck_enemy)
 	SfxManager.play("shoot", 0.25, -16.0)
 
-func _spawn_fx(from: Vector2, to: Vector2, color: Color) -> void:
+func _spawn_fx(from: Vector2, to: Vector2, color: Color, struck_enemy: bool = false) -> void:
 	var fx: Node2D = LASER_FX_SCRIPT.new()
 	var host := player.get_parent()
 	if host == null:
 		return
 	host.add_child(fx)
 	fx.setup(from, to, color)
+	# v7.1：只有真的打中敌人（造成伤害）才有火花；打墙 / 打空只有光束
+	if struck_enemy:
+		CombatFx.hit_spark(host, to, color)
