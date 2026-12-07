@@ -9,6 +9,15 @@ const PICKUP_SCENE := preload("res://scenes/units/pickup.tscn")
 const OBSTACLE_SCENE := preload("res://scenes/world/obstacle.tscn")
 const OCTO_MEOW_SCENE := preload("res://scenes/enemies/octo_meow.tscn")
 const ABYSS_OVERLORD_SCENE := preload("res://scenes/enemies/abyss_overlord.tscn")
+## v7.4 新 Boss 链（40 波起，每 5 波一个，循环使用）
+const EYE_PALM_SCENE := preload("res://scenes/enemies/eye_palm.tscn")
+const FILTH_GOLEM_SCENE := preload("res://scenes/enemies/filth_golem.tscn")
+const RAGING_BRAIN_SCENE := preload("res://scenes/enemies/raging_brain.tscn")
+## 新 Boss 链起点：文档里的 38/43/48/53 对齐到本工程的 boss_every = 5 → 40/45/50/55
+const NEW_BOSS_START_WAVE := 40
+const NEW_BOSS_CHAIN: Array[String] = [
+	"plague_skull", "eye_palm", "filth_golem", "raging_brain",
+]
 
 ## Boss 数据兜底：data/enemies.json 被改坏/缺条目时仍能正常开局
 const OCTO_MEOW_FALLBACK := {
@@ -42,6 +51,74 @@ const ABYSS_OVERLORD_FALLBACK := {
 	"coin_value": 40,
 	"is_boss": true,
 	"hide_base_visual": true,
+}
+## v7.4 四个新 Boss 的兜底数值。**故意不抄文档里的绝对血量**：
+## 本工程的 EnemyScaler 是二次曲线（1 + 0.2w + 0.015w²），40 波时 ×33、
+## 55 波时 ×57。文档的 560/620/900/480 在 40 波会变成 18k+，直接变成"打不动的墙"。
+## 这里给的是"和章鱼喵（300）同一量级"的基数，成长交给曲线。
+const PLAGUE_SKULL_FALLBACK := {
+	"name": "瘟疫骷髅",
+	"max_hp": 310.0,
+	"damage": 16.0,
+	"speed": 92.0,
+	"attack_range": 58.0,
+	"attack_cooldown": 1.15,
+	"body_radius": 34.0,
+	"color": "#8fd46a",
+	"shape": "circle",
+	"behavior": "melee",
+	"preferred_distance": 0.0,
+	"coin_value": 40,
+	"is_boss": true,
+	"art": "plague_skull",
+}
+const EYE_PALM_FALLBACK := {
+	"name": "百目魔掌",
+	"max_hp": 340.0,
+	"damage": 10.0,
+	"speed": 84.0,
+	"attack_range": 300.0,
+	"attack_cooldown": 2.6,
+	"body_radius": 32.0,
+	"color": "#c05a9e",
+	"shape": "circle",
+	"behavior": "ranged",
+	"preferred_distance": 250.0,
+	"coin_value": 40,
+	"is_boss": true,
+	"art": "eye_palm",
+}
+const FILTH_GOLEM_FALLBACK := {
+	"name": "腐泥巨怪",
+	"max_hp": 500.0,
+	"damage": 20.0,
+	"speed": 66.0,
+	"attack_range": 66.0,
+	"attack_cooldown": 1.5,
+	"body_radius": 46.0,
+	"color": "#8a7a4e",
+	"shape": "square",
+	"behavior": "melee",
+	"preferred_distance": 0.0,
+	"coin_value": 40,
+	"is_boss": true,
+	"art": "filth_golem",
+}
+const RAGING_BRAIN_FALLBACK := {
+	"name": "暴走脑髓",
+	"max_hp": 265.0,
+	"damage": 11.0,
+	"speed": 88.0,
+	"attack_range": 340.0,
+	"attack_cooldown": 2.8,
+	"body_radius": 30.0,
+	"color": "#e66094",
+	"shape": "circle",
+	"behavior": "ranged",
+	"preferred_distance": 260.0,
+	"coin_value": 40,
+	"is_boss": true,
+	"art": "raging_brain",
 }
 
 @export var arena_size := Vector2(2200, 1400)
@@ -377,16 +454,77 @@ func debug_start_wave(target_wave: int) -> void:
 	start_wave()
 
 # ============================================================
-# Boss 分派（v5.2）
-# 前 boss_ranged_switch 个 Boss 波是章鱼喵（近战横扫 · 走位教学），
-# 之后换成深渊督军（扇形齐射 + 追踪弹 · 骗弹道教学）。
-# 两者复用 enemy.tscn 骨架，只换脚本与外观，波次/掉落/结算逻辑完全共用。
+# Boss 分派（v5.2 → v7.4）
+# 5/10/15   → 章鱼喵（近战横扫 · 走位教学）
+# 20..35    → 深渊督军（扇形齐射 + 追踪弹 · 骗弹道教学）
+# 40 起每 5 波 → 四个新 Boss 循环（瘟疫骷髅 → 百目魔掌 → 腐泥巨怪 → 暴走脑髓）
+# 全部复用 enemy.tscn 骨架，只换脚本与外观，波次/掉落/结算逻辑完全共用。
 # ============================================================
 func _spawn_boss_for_wave(w: int) -> void:
+	# 新链条必须先判断：否则 40 波会落进"深渊督军"的 else 分支
+	if w >= NEW_BOSS_START_WAVE:
+		var step := int(maxf(0.0, float(w - NEW_BOSS_START_WAVE) / float(maxi(1, boss_every))))
+		var id: String = NEW_BOSS_CHAIN[step % NEW_BOSS_CHAIN.size()]
+		match id:
+			"plague_skull":
+				_spawn_plague_skull(w)
+			"eye_palm":
+				_spawn_eye_palm(w)
+			"filth_golem":
+				_spawn_filth_golem(w)
+			_:
+				_spawn_raging_brain(w)
+		return
 	if w < boss_first_wave + boss_ranged_switch * boss_every:
 		_spawn_octo_meow(w)
 	else:
 		_spawn_abyss_overlord(w)
+
+## v7.4 新 Boss 通用装配（顺序不能改）：
+## _apply_boss_stats → 分裂字段 → _apply_pixel_look（必须在 add_child 之前，
+## _ready 会据此建 PixelVisual 并算体型）→ add_child → 位置 → apply_special_visuals
+func _spawn_new_boss(scene: PackedScene, id: String, fallback: Dictionary, w: int,
+		is_ranged: bool, hint: String) -> UnitBase:
+	var data := _boss_data(id, fallback)
+	var e := scene.instantiate() as UnitBase
+	var stats := _apply_boss_stats(e, data, w, is_ranged)
+	e.split_count = int(data.get("split_count", 0))
+	e.split_hp_scale = float(data.get("split_hp_scale", 0.3))
+	e.split_enemy_id = String(data.get("split_enemy", ""))
+	_apply_pixel_look(e, data, "boss")
+	units_root.add_child(e)
+	e.global_position = _pick_spawn_point(580.0, 800.0)
+	e.apply_special_visuals(w)
+	e.died.connect(_on_enemy_died)
+	hud.show_banner("%s 出现！%s · 强度 ×%.1f"
+		% [String(data.get("name", id)), hint, float(stats["multiplier"])], e.body_color)
+	SfxManager.play("wave", 0.10, -3.0)
+	CameraShake.add_trauma(0.28)
+	return e
+
+## 瘟疫骷髅：纯数据 Boss（死亡分裂用的 _spawn_split_children 在 v6.9 就有了）
+func _spawn_plague_skull(w: int) -> void:
+	var e := _spawn_new_boss(
+		ENEMY_SCENE, "plague_skull", PLAGUE_SKULL_FALLBACK, w, false, "碎裂疫骨 · 死亡分裂")
+	# 疫绿光环：和它的病毒孢子同色系（狂暴时 UnitBase._enrage 会改成红色）
+	e.aura_color = Color(0.56, 0.90, 0.42, 0.55)
+
+func _spawn_eye_palm(w: int) -> void:
+	var e := _spawn_new_boss(
+		EYE_PALM_SCENE, "eye_palm", EYE_PALM_FALLBACK, w, true, "凝视减速 · 扇形点射")
+	if e is EyePalm:
+		(e as EyePalm).wave_bonus = w
+
+func _spawn_filth_golem(w: int) -> void:
+	_spawn_new_boss(FILTH_GOLEM_SCENE, "filth_golem", FILTH_GOLEM_FALLBACK, w,
+		false, "泥沼减速 · 重击")
+
+func _spawn_raging_brain(w: int) -> void:
+	var e := _spawn_new_boss(
+		RAGING_BRAIN_SCENE, "raging_brain", RAGING_BRAIN_FALLBACK, w, true, "追踪碎片 · 环形冲击")
+	if e is RagingBrain:
+		(e as RagingBrain).wave_bonus = w
+
 
 ## Boss 属性写入：必须在 add_child 之前调用（_ready 会据此建碰撞/外观/状态机）
 func _apply_boss_stats(

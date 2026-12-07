@@ -26,6 +26,11 @@ const CANVAS: Dictionary = {
 	"frostmourn": 32,
 	"mecha_twin": 48,
 	"hero": 32,
+	# v7.4 四个新 Boss（画布越大，boss 的立绘细节越够用）
+	"plague_skull": 40,
+	"eye_palm": 40,
+	"filth_golem": 48,
+	"raging_brain": 36,
 }
 
 static var _cache: Dictionary = {}
@@ -89,6 +94,14 @@ static func _build(id: String, variant: String) -> Image:
 			_art_frostmourn(img, variant)
 		"mecha_twin":
 			_art_mecha_twin(img, variant)
+		"plague_skull":
+			_art_plague_skull(img, variant)
+		"eye_palm":
+			_art_eye_palm(img, variant)
+		"filth_golem":
+			_art_filth_golem(img, variant)
+		"raging_brain":
+			_art_raging_brain(img, variant)
 		_:
 			return null
 	return img
@@ -696,4 +709,154 @@ static func _art_mecha_twin(img: Image, variant: String) -> void:
 	_outline(img, Color8(16, 20, 28))
 
 
+
+
+## 瘟疫骷髅（v7.4 Boss）：骨白颅骨 + 病毒绿眼窝，attack 帧张口喷疫
+static func _art_plague_skull(img: Image, variant: String) -> void:
+	var bone := Color8(226, 224, 198)
+	var bone_lo := Color8(166, 166, 138)
+	var rot := Color8(126, 214, 92)
+	var rot_lo := Color8(58, 92, 44)
+	var glow := Color8(196, 255, 132)
+	var dark := Color8(24, 30, 22)
+	# 颅骨：上亮下暗的椭圆，下颌单独一块（骷髅要靠"分离的下巴"才认得出）
+	_disc_grad(img, 20, 16, 12, 11, bone, bone_lo)
+	_rect(img, 15, 25, 25, 25, bone_lo)
+	_rect(img, 16, 26, 24, 31, bone)
+	_rect(img, 16, 28, 24, 28, bone_lo)
+	# 眼窝：attack 帧瞳孔放大成一团绿火
+	_disc(img, 15, 16, 4, 4, dark)
+	_disc(img, 25, 16, 4, 4, dark)
+	if variant == "attack":
+		_disc(img, 15, 16, 3, 3, glow)
+		_disc(img, 25, 16, 3, 3, glow)
+		_disc(img, 15, 16, 1, 1, Color8(255, 255, 255))
+		_disc(img, 25, 16, 1, 1, Color8(255, 255, 255))
+	else:
+		_rect(img, 14, 15, 15, 17, rot)
+		_rect(img, 25, 15, 26, 17, rot)
+	# 鼻腔（倒三角）+ 牙缝
+	_tri(img, Vector2(20, 19), Vector2(17.5, 24), Vector2(22.5, 24), dark)
+	for x in [17, 19, 21, 23]:
+		_px(img, x, 26, bone_lo)
+	# 环绕的病毒孢子
+	for p in [Vector2i(5, 12), Vector2i(34, 11), Vector2i(7, 27), Vector2i(33, 26)]:
+		_disc(img, p.x, p.y, 2, 2, rot_lo)
+		_px(img, p.x, p.y, rot)
+	# attack：张口 + 疫雾
+	if variant == "attack":
+		_disc(img, 20, 29, 4, 3, Color8(72, 34, 40))
+		_disc(img, 20, 29, 3, 2, glow)
+		for p in [Vector2i(12, 35), Vector2i(20, 37), Vector2i(28, 35)]:
+			_px(img, p.x, p.y, Color(0.48, 0.84, 0.36, 0.55))
+	_outline(img, dark)
+
+
+## 百目魔掌（v7.4 Boss）：五根手指 + 掌心巨眼，attack 帧瞳孔收缩射出凝视光
+static func _art_eye_palm(img: Image, variant: String) -> void:
+	var skin := Color8(158, 74, 138)
+	var skin_hi := Color8(206, 118, 182)
+	var skin_lo := Color8(102, 40, 90)
+	var white := Color8(244, 236, 226)
+	var iris := Color8(255, 214, 92)
+	var glow := Color8(255, 250, 200)
+	var pupil := Color8(28, 10, 26)
+	# 五根手指（比手掌高，剪影一眼是"手"）
+	for i in 5:
+		var x := 7 + i * 6
+		_rect(img, x, 5, x + 3, 18, skin)
+		_rect(img, x, 5, x + 3, 5, skin_hi)
+		_px(img, x + 1, 3, skin_hi)
+	# 手掌 + 两侧拇指
+	_disc_grad(img, 20, 27, 14, 10, skin_hi, skin)
+	_rect(img, 3, 20, 7, 27, skin)
+	_rect(img, 33, 20, 37, 27, skin)
+	# 掌心眼：attack 帧虹膜发光、瞳孔缩小（"盯上了"）
+	_disc(img, 20, 27, 8, 7, white)
+	if variant == "attack":
+		_disc(img, 20, 27, 6, 6, glow)
+		_disc(img, 20, 27, 2, 2, pupil)
+	else:
+		_disc(img, 20, 27, 5, 5, iris)
+		_disc(img, 20, 27, 3, 3, pupil)
+	_ring(img, 20, 27, 8, 7, skin_lo)
+	# 掌缘的小眼睛（百目）
+	for p in [Vector2i(11, 22), Vector2i(29, 22), Vector2i(14, 33), Vector2i(26, 33)]:
+		_px(img, p.x, p.y, iris)
+		if variant == "attack":
+			_px(img, p.x - 1, p.y, pupil)
+			_px(img, p.x + 1, p.y, pupil)
+	_outline(img, Color8(40, 12, 36))
+
+
+## 腐泥巨怪（v7.4 Boss）：泥块堆成的胖子，attack 帧举拳下砸（"啪"一下才有重量）
+static func _art_filth_golem(img: Image, variant: String) -> void:
+	var mud := Color8(108, 92, 64)
+	var mud_hi := Color8(150, 132, 92)
+	var mud_lo := Color8(66, 54, 36)
+	var ooze := Color8(122, 196, 96)
+	var eye := Color8(255, 226, 120)
+	var dark := Color8(30, 24, 18)
+	# 下砸：右拳与前半身整体下沉 3px
+	var slam := 3 if variant == "attack" else 0
+	# 躯干（上亮下暗）+ 左右不对称的泥块
+	_disc_grad(img, 24, 30 + slam, 16, 15, mud_hi, mud)
+	_rect(img, 12, 34, 20, 41, mud_lo)
+	_rect(img, 29, 30, 37, 39, mud)
+	_rect(img, 18, 20, 30, 24, mud_hi)
+	# 头（融进躯干，无脖子）
+	_disc(img, 24, 13 + slam, 10, 8, mud_hi)
+	_rect(img, 19, 12 + slam, 22, 14 + slam, eye)
+	_rect(img, 26, 12 + slam, 29, 14 + slam, eye)
+	_px(img, 20, 13 + slam, dark)
+	_px(img, 27, 13 + slam, dark)
+	# 双臂 + 拳头：attack 时右拳砸到地面
+	_disc(img, 8, 26, 6, 7, mud)
+	_disc(img, 40, 26 + slam, 6, 7, mud)
+	_disc(img, 6, 34, 5, 5, mud_lo)
+	_disc(img, 42, 34 + slam, 5, 5, mud_lo)
+	# 泥浆滴落（attack 帧砸出更多）
+	_rect(img, 20, 43, 21, 46, ooze)
+	_rect(img, 33, 42, 34, 45, ooze)
+	if variant == "attack":
+		_disc(img, 42, 41, 3, 2, Color(0.55, 0.82, 0.42, 0.65))
+		_px(img, 37, 39, ooze)
+		_px(img, 46, 38, ooze)
+	_outline(img, dark)
+
+
+## 暴走脑髓（v7.4 Boss）：裸露的双叶大脑 + 触须，attack 帧精神波向外扩散
+static func _art_raging_brain(img: Image, variant: String) -> void:
+	var brain := Color8(226, 132, 156)
+	var brain_hi := Color8(255, 186, 200)
+	var brain_lo := Color8(166, 76, 100)
+	var vein := Color8(126, 34, 58)
+	var eye := Color8(255, 250, 220)
+	var pupil := Color8(120, 20, 40)
+	var dark := Color8(46, 16, 26)
+	# 双叶（左右半球分开画，中间的沟才是"大脑"而不是"粉色球"）
+	_disc_grad(img, 13, 14, 9, 8, brain_hi, brain)
+	_disc_grad(img, 23, 14, 9, 8, brain_hi, brain)
+	_rect(img, 17, 8, 19, 20, brain_lo)
+	# 沟回
+	_arc(img, 13, 14, 6, 5, 200.0, 340.0, vein)
+	_arc(img, 23, 14, 6, 5, 200.0, 340.0, vein)
+	_arc(img, 13, 15, 4, 3, 20.0, 160.0, vein)
+	# 脑干 + 单眼（凝视 = 攻击预警）
+	_disc(img, 18, 22, 5, 5, brain)
+	if variant == "attack":
+		_disc(img, 18, 22, 4, 4, eye)
+		_disc(img, 18, 22, 2, 2, pupil)
+	else:
+		_disc(img, 18, 22, 3, 3, eye)
+		_px(img, 18, 22, pupil)
+	# 触须
+	_thick_line(img, Vector2i(9, 23), Vector2i(5, 32), brain_lo, 2)
+	_thick_line(img, Vector2i(27, 23), Vector2i(31, 32), brain_lo, 2)
+	_thick_line(img, Vector2i(18, 27), Vector2i(18, 34), brain_lo, 2)
+	# attack：精神波（半透明，不参与描边）
+	if variant == "attack":
+		_ring(img, 18, 14, 16, 14, Color(1.0, 0.5, 0.62, 0.35))
+		_ring(img, 18, 14, 12, 10, Color(1.0, 0.72, 0.78, 0.28))
+	_outline(img, dark)
 

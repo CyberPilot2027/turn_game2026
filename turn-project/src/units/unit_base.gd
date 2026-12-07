@@ -394,6 +394,30 @@ func _fire_projectile(target_unit: Node2D) -> void:
 func _apply_hit(victim: UnitBase) -> void:
 	strike(victim, damage)
 
+## v7.4 Boss 弹幕：生成一枚弹丸（方向/伤害/速度/颜色可调，可选追踪）
+## source 必须传 null：Projectile 用 source 推断命中层，传 self 会得到错误 mask
+## （与 AbyssOverlord._spawn_bullet 同一套用法，集中到这里供新 Boss 复用）
+func spawn_bullet(dir: Vector2, dmg: int, speed: float, color: Color,
+		tracked: bool = false, turn_rate: float = 1.8) -> Node:
+	if dir.length() < 0.001 or not is_inside_tree():
+		return null
+	var scene: PackedScene = load(PROJECTILE_PATH)
+	if scene == null:
+		return null
+	var host := get_parent()
+	if host == null or not is_instance_valid(host):
+		return null
+	var d := dir.normalized()
+	var p = scene.instantiate()
+	host.add_child(p)
+	p.global_position = global_position + d * (body_radius + 6.0)
+	p.speed = speed
+	p.launch(d, dmg, hostile_group, color)
+	if tracked:
+		p.set_meta("is_tracked", true)
+		p.set_meta("turn_rate", turn_rate)
+	return p
+
 ## 外部伤害入口（武器系统 / 箭矢）：按基础值结算暴击、吸血与打击感
 func strike(victim: UnitBase, base_damage: int) -> void:
 	if victim == null or not is_instance_valid(victim) or not victim.alive:

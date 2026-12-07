@@ -27,6 +27,10 @@ var _did_speed_check: bool = false
 var _did_weapon_check: bool = false
 var _did_elite_check: bool = false
 var _did_boss_check: bool = false
+## v7.2~v7.4：激光穿透 / 顿帧 / 新 Boss 链
+var _did_pierce_check: bool = false
+var _did_hitstop_check: bool = false
+var _did_new_boss_check: bool = false
 var _death_at: float = -1.0
 var _finished: bool = false
 
@@ -152,6 +156,18 @@ func _actions() -> void:
 	# 同型敌人速度浮动 ±8% 验证（按 行为/碰撞半径/攻击距离 归组当作"同型"代理）
 	if _step % 5 == 0 and not _did_speed_check:
 		_did_speed_check = _check_speed_variance()
+	# v7.4 新 Boss 链：40/45/50/55 → 瘟疫骷髅/百目魔掌/腐泥巨怪/暴走脑髓
+	if _step == 8 and not _did_new_boss_check:
+		_did_new_boss_check = true
+		await _check_new_bosses()
+	# v7.3 激光穿透：一条光束打穿 3 只，第 4 只不受伤
+	if _step == 9 and not _did_pierce_check:
+		_did_pierce_check = true
+		await _check_pierce()
+	# v7.3 顿帧：只放慢一次、不叠加、到点必须弹回 1.0
+	if _step == 10 and not _did_hitstop_check:
+		_did_hitstop_check = true
+		await _check_hit_stop()
 
 # ------------------------------------------------------------
 ## 相机震动：注入 trauma 后应立即产生非零 offset，并在 ~1s 内衰减归零
@@ -231,7 +247,7 @@ func _check_weapons() -> void:
 	var melee_before := melee_dummy.current_hp
 	wm.try_attack_at(melee_dummy.global_position)
 	var melee_dmg := melee_before - melee_dummy.current_hp
-	note("武器[刀]: 26px 命中 伤害=%d（基础 15 + 攻击加成 %d）" % [melee_dmg, p.weapon_damage_bonus])
+	note("武器[刀]: 26px 命中 伤害=%d（基础 30 + 攻击加成 %d）" % [melee_dmg, p.weapon_damage_bonus])
 	melee_dummy.queue_free()
 	# queue_free 在本帧末尾才真正移除：必须等两帧，否则箭矢/射线会先命中这块木桩
 	await get_tree().process_frame
@@ -245,7 +261,8 @@ func _check_weapons() -> void:
 	wm.try_attack_at(bow_dummy.global_position)
 	await get_tree().create_timer(0.6).timeout
 	var bow_dmg := bow_before - bow_dummy.current_hp
-	note("武器[弓]: 180px 箭矢命中 伤害=%d（基础 9）" % bow_dmg)
+	note("武器[弓]: 180px 箭矢命中 伤害=%d（基础 15，箭速 %.0f + 软锁 %.0f°）" % [
+		bow_dmg, BowWeapon.ARROW_SPEED, BowWeapon.AIM_ASSIST_DEG])
 	bow_dummy.queue_free()
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -398,6 +415,261 @@ func _check_fx_sync() -> void:
 	laser_dummy.queue_free()
 	wm.select_weapon(0)
 
+## ------------------------------------------------------------
+# v7.3 激光穿透：4 只木桩排成直线，光束必须打穿前 3 只、第 4 只毫发无伤
+# ------------------------------------------------------------
+func _check_pierce() -> void:
+	var p: PlayerUnit = main.get("player")
+	var wm: WeaponManager = p.weapon_manager
+	if wm == null or wm.laser == null:
+		note("激光穿透: FAIL 未找到 WeaponManager / LaserWeapon")
+		return
+	wm.select_weapon(2)
+	var laser: WeaponData = wm.get_current()
+	# 自动战斗会抢冷却：手动那一枪会被"冷却中"直接拒掉（这不是穿透的问题）
+	var was_auto := p.auto_battle
+	p.set_auto_battle(false)
+	# 穿透名额只有 MAX_PIERCE 个，路过的杂兵会把名额吃掉：把它们临时移出物理层
+	# （第一版测试就栽在这里：光束打穿 2 只木桩 + 1 只路人，第 3 只木桩当然没掉血）
+	# 不动 hp、不 queue_free：波次流程照常，测试不污染后续玩法
+	var hidden: Array = []
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if e is CollisionObject2D:
+			var body := e as CollisionObject2D
+			hidden.append([body, body.collision_layer])
+			body.collision_layer = 0
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	# 先找一条没被岩石挡住的射线方向，避免穿透被"墙"提前截断
+	var far := _clear_shot_target(p, laser.range_length * 0.8)
+	var dir := (far - p.global_position).normalized()
+	var dummies: Array[UnitBase] = []
+	for i in range(1, 5):
+		dummies.append(_spawn_dummy(p.global_position + dir * (60.0 + float(i) * 70.0), 500))
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var before: Array = []
+	for d in dummies:
+		before.append(d.current_hp)
+	var sparks0 := _fx_group("fx_spark")
+	wm.select_weapon(2)   # 再切一次：清冷却，保证这一枪一定打得出去
+	var fired: bool = wm.try_attack_at(far)
+	var sparks := _fx_new(sparks0, "fx_spark")
+
+	var hurt := 0
+	var detail := ""
+	for i in dummies.size():
+		var lost: int = int(before[i]) - dummies[i].current_hp
+		if lost > 0:
+			hurt += 1
+		detail += "[%d]%d " % [i + 1, lost]
+	note("激光穿透: 4 只木桩排在 130/200/270/340px → 掉血 %s共 %d 只（预期 %d 只 = MAX_PIERCE）开火=%s" % [
+		detail, hurt, LaserWeapon.MAX_PIERCE, str(fired)])
+	if not fired:
+		note("激光穿透: FAIL 这一枪根本没放出去（冷却被别的入口占了）")
+	if hurt != LaserWeapon.MAX_PIERCE:
+		note("激光穿透: FAIL 穿透数量不对（实际 %d，预期 %d）" % [hurt, LaserWeapon.MAX_PIERCE])
+	if sparks.size() != hurt:
+		note("激光穿透: FAIL 火花数(%d) != 真实受伤数(%d)（v7.1 规则对穿透同样成立）" % [
+			sparks.size(), hurt])
+	for d in dummies:
+		d.queue_free()
+	# 还原物理层：隐藏期间这些敌人既不挡光束，也不影响后续玩法
+	for pair in hidden:
+		var body: Variant = pair[0]
+		if is_instance_valid(body) and body is CollisionObject2D:
+			(body as CollisionObject2D).collision_layer = int(pair[1])
+	wm.select_weapon(0)
+	p.set_auto_battle(was_auto)
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+## ------------------------------------------------------------
+# v7.3 顿帧：一次 freeze 放慢到 0.05×；重复调用不叠加；到时必须自动复位
+# ------------------------------------------------------------
+func _check_hit_stop() -> void:
+	var base := Engine.time_scale
+	HitStop.freeze()
+	var during := Engine.time_scale
+	# 第二条硬规则：已在顿帧里就忽略，绝不允许"连砍叠成永久冻结"
+	HitStop.freeze(0.5, 0.02)
+	var stacked := Engine.time_scale
+	note("顿帧: freeze() → time_scale=%.3f（预期 %.2f）；再次 freeze(0.5s, 0.02×) → %.3f（预期不变）" % [
+		during, HitStop.DEFAULT_SCALE, stacked])
+	if not is_equal_approx(during, HitStop.DEFAULT_SCALE):
+		note("顿帧: FAIL 首次 freeze 没生效")
+	if not is_equal_approx(stacked, during):
+		note("顿帧: FAIL 叠加请求改动了 time_scale（不允许延长/加深）")
+	# 用"忽略 time_scale"的计时器等真实时间，验证自动复位（第三条硬规则）
+	await get_tree().create_timer(0.15, true, false, true).timeout
+	var after := Engine.time_scale
+	note("顿帧: 0.15s 真实时间后 time_scale=%.3f（预期 1.00，顿帧时长 ≤ 0.04s）" % after)
+	if not is_equal_approx(after, 1.0):
+		note("顿帧: FAIL 没有自动复位（会把整局游戏变成慢动作）")
+	# 兜底：无论如何都不许把缩放留在测试进程里
+	if not is_equal_approx(base, 1.0) or not is_equal_approx(Engine.time_scale, 1.0):
+		HitStop.reset()
+	note("顿帧: 复位兜底后 time_scale=%.2f" % Engine.time_scale)
+
+## ------------------------------------------------------------
+# v7.4 新 Boss 链：波次映射 + 四只 Boss 的专属机制
+# ------------------------------------------------------------
+func _check_new_bosses() -> void:
+	var p: PlayerUnit = main.get("player")
+	var keep_wave := int(main.get("wave"))
+	# 检查期间会被 5 只 Boss 同时攻击：先回满血，别让玩家死在验证流程里
+	p.heal(p.max_hp)
+	var bosses := {}
+	var names: Array[String] = []
+	for w in [40, 45, 50, 55, 60]:
+		var before := _boss_nodes()
+		main.call("_spawn_boss_for_wave", w)
+		var e := _newest_boss(before)
+		if e == null:
+			note("新 Boss 链: FAIL 第 %d 波没有生成 Boss" % w)
+			continue
+		names.append("%d→%s" % [w, e.display_name])
+		note("新 Boss 链: wave=%d → %s（半径 %.0f HP=%d 立绘=%s 行为=%s）" % [
+			w, e.display_name, e.body_radius, e.max_hp,
+			"像素" if e.has_pixel_sprite() else "几何体", e.behavior])
+		if not e.has_pixel_sprite():
+			note("新 Boss 链: FAIL %s 没有像素立绘" % e.display_name)
+		if not e.is_boss:
+			note("新 Boss 链: FAIL %s 没有被标记为 Boss" % e.display_name)
+		# 冻住逻辑（保留物理体）：5 只 40+ 波 Boss 同时开火会秒掉 132 血的玩家，
+		# 后面的机制验证就走不到了。需要手测的机制全部用显式调用触发
+		_freeze_unit(e)
+		if w < 60:
+			bosses[w] = e
+		else:
+			bosses[60] = e   # 第 60 波应该回到链条第一个（循环）
+	var loop_name := "?"
+	var loop_boss: Variant = bosses.get(60)
+	if loop_boss is UnitBase:
+		loop_name = (loop_boss as UnitBase).display_name
+	note("新 Boss 链: %s（第 60 波回到 %s，说明链条会循环）" % [" → ".join(names), loop_name])
+
+	# ① 瘟疫骷髅：死亡分裂（纯数据 Boss，靠 JSON 的 split_* 驱动既有链路）
+	var skull := bosses.get(40) as UnitBase
+	if skull != null:
+		var split_ok := skull.split_count == 3 and skull.split_enemy_id == "plague_spawn"
+		note("新 Boss 机制[瘟疫骷髅]: split=%d 只 → %s（hp 比例 %.2f）" % [
+			skull.split_count, skull.split_enemy_id, skull.split_hp_scale])
+		if not split_ok:
+			note("新 Boss 机制[瘟疫骷髅]: FAIL 分裂字段没从 JSON 读进来")
+		var kids0 := _count_named("疫骨小鬼")
+		skull.take_damage(skull.max_hp * 3)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		await get_tree().process_frame
+		var kids := _count_named("疫骨小鬼") - kids0
+		note("新 Boss 机制[瘟疫骷髅]: 击杀后裂出 %d 只疫骨小鬼（预期 3）" % kids)
+		if kids != 3:
+			note("新 Boss 机制[瘟疫骷髅]: FAIL 分裂数量不对")
+
+	# ② 百目魔掌：凝视 = 视线内减速（贴到 120px 一定有视线）
+	var eye := bosses.get(45) as EyePalm
+	if eye != null:
+		_reset_player_debuff(p)
+		eye.global_position = _clear_shot_target(p, 120.0)
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		var gazed: bool = eye.cast_gaze()
+		note("新 Boss 机制[百目魔掌]: cast_gaze=%s 玩家移速倍率=%.2f 上限=%.0f/%.0f（预期 true / <1）" % [
+			str(gazed), p.slow_mult, p.steering.max_speed if p.steering else 0.0, p.move_speed])
+		if not gazed or p.slow_mult >= 1.0:
+			note("新 Boss 机制[百目魔掌]: FAIL 凝视没有挂上减速")
+
+	# ③ 腐泥巨怪：泥沼范围内的玩家持续减速
+	var golem := bosses.get(50) as UnitBase
+	if golem != null:
+		_reset_player_debuff(p)
+		golem.global_position = p.global_position + Vector2(60.0, 0.0)
+		await get_tree().physics_frame
+		golem.call("_tick_mud")
+		note("新 Boss 机制[腐泥巨怪]: 泥沼半径=%.0f 玩家移速倍率=%.2f 上限=%.0f/%.0f（预期 <1）" % [
+			float(golem.get("mud_radius")), p.slow_mult,
+			p.steering.max_speed if p.steering else 0.0, p.move_speed])
+		if p.slow_mult >= 1.0:
+			note("新 Boss 机制[腐泥巨怪]: FAIL 泥沼没有减速")
+		# 减速必须能自己恢复（否则就是"永久残废"）
+		await get_tree().create_timer(1.0, true, false, true).timeout
+		note("新 Boss 机制[腐泥巨怪]: 1.0s 后移速倍率=%.2f 上限=%.0f（预期 1.00 / %.0f）" % [
+			p.slow_mult, p.steering.max_speed if p.steering else 0.0, p.move_speed])
+		if p.slow_mult < 1.0:
+			note("新 Boss 机制[腐泥巨怪]: FAIL 减速没有自动恢复")
+
+	# ④ 暴走脑髓：环形冲击波 + 贴身击退
+	var brain := bosses.get(55) as RagingBrain
+	if brain != null:
+		_reset_player_debuff(p)
+		brain.global_position = p.global_position + Vector2(80.0, 0.0)
+		await get_tree().physics_frame
+		var bullets0 := _count_bullets()
+		brain.scream()
+		var bullets := _count_bullets() - bullets0
+		note("新 Boss 机制[暴走脑髓]: scream 生成 %d 发环形弹幕（预期 %d） 玩家后坐=%.0fpx/s（预期 >0）" % [
+			bullets, brain.scream_count, p.recoil.length()])
+		if bullets != brain.scream_count:
+			note("新 Boss 机制[暴走脑髓]: FAIL 环形弹幕数量不对")
+		if p.recoil.length() <= 0.0:
+			note("新 Boss 机制[暴走脑髓]: FAIL 贴身没有被击退")
+
+	# 收尾：清掉临时 Boss、还原波次与玩家状态（后续流程还要继续跑）
+	for w in bosses:
+		var b: Variant = bosses[w]
+		if is_instance_valid(b) and b is Node:
+			(b as Node).queue_free()
+	main.set("wave", keep_wave)
+	_reset_player_debuff(p)
+	p.heal(p.max_hp)
+	await get_tree().process_frame
+
+## 清空玩家身上的减速 / 后坐（Boss 机制逐条验证时互不干扰）
+func _reset_player_debuff(p: PlayerUnit) -> void:
+	p.slow_mult = 1.0
+	p._slow_left = 0.0
+	p.recoil = Vector2.ZERO
+	p._apply_speed_cap()
+
+## 停逻辑保物理：与 _spawn_dummy 同一套做法（Boss 机制由测试显式调用触发）
+func _freeze_unit(e: UnitBase) -> void:
+	e.set_physics_process(false)
+	var sm := e.get_node_or_null("StateMachine") as UnitStateMachine
+	if sm != null:
+		sm.set_physics_process(false)
+
+func _boss_nodes() -> Array:
+	var out: Array = []
+	for n in get_tree().get_nodes_in_group("bosses"):
+		if is_instance_valid(n):
+			out.append(n)
+	return out
+
+func _newest_boss(before: Array) -> UnitBase:
+	for n in _boss_nodes():
+		if not before.has(n) and n is UnitBase:
+			return n as UnitBase
+	return null
+
+func _count_named(display: String) -> int:
+	var n := 0
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if is_instance_valid(e) and e is UnitBase and (e as UnitBase).alive \
+				and (e as UnitBase).display_name == display:
+			n += 1
+	return n
+
+## 场上弹丸数量（projectile.gd 没有分组，按脚本路径认）
+func _count_bullets() -> int:
+	var n := 0
+	var units: Node = main.get_node("Units")
+	for c in units.get_children():
+		var s: Variant = c.get_script()
+		if s is Script and String((s as Script).resource_path).ends_with("items/projectile.gd"):
+			n += 1
+	return n
+
 ## 场景里所有 FX 节点（按组取）
 func _fx_group(group: String) -> Array:
 	return get_tree().get_nodes_in_group(group)
@@ -505,7 +777,7 @@ func _check_auto_battle() -> void:
 	wm._auto_fire_tick()
 	var auto_dmg := before_auto - dummy.current_hp
 	var manual_blocked := not wm.try_attack_at(dummy.global_position)
-	note("自动战斗[开火]: auto_fire=%s 武器=%s 间隔=%.2fs 射程=%.0fpx 伤害=%d（基础 15 + 加成 %d）与手动共用冷却=%s" % [
+	note("自动战斗[开火]: auto_fire=%s 武器=%s 间隔=%.2fs 射程=%.0fpx 伤害=%d（基础 30 + 加成 %d）与手动共用冷却=%s" % [
 		str(wm.auto_fire), wm.get_current().display_name, wm.current_interval(), wm.current_range(),
 		auto_dmg, p.weapon_damage_bonus, str(manual_blocked)])
 	note("自动战斗已开启（当前武器自动索敌）")
