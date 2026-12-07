@@ -12,7 +12,18 @@ assets/pixel_mod/
   bosses/    <art_id>.png   + <art_id>_attack.png     # 精英 / Boss
   player/    hero.png       + hero_attack.png         # 玩家
   weapons/   weapon_knife.png                         # 手持武器（v6.9，单帧，无 _attack）
+  world/     background.png  + merchant.png           # 场景（v7.5，见下）
 ```
+
+- `world/` 是 v7.5 新增的两个**场景级**钩子（都不是单位立绘，不走 `_attack` 那一套）：
+  - `world/background.png`：竞技场地砖。存在时 `main.gd::_setup_background()` 会建一张
+    `Sprite2D`，用 `region_rect = 竞技场尺寸` + `TEXTURE_REPEAT_ENABLED` **平铺**贴图
+    （32×32 的地砖不会被拉成 2200px 的一大块糊图）；同时 `_draw()` 不再画程序化地砖与网格，
+    只保留最上层 3px 的竞技场边框。建议 32×32 或 64×64 无缝四方连续。
+  - `world/merchant.png`：固定商人的立绘。存在时 `merchant.gd::_setup_art()` 会在摊位底座上
+    立起一张贴图（底边对齐底座 y=26、水平居中），并跳过程序化画的斗篷/尖帽；
+    交互光圈、底座、环绕金币光点仍然程序化（那些是玩法提示，不能被贴图顶掉）。
+    建议 ≤ 48×64、透明背景、朝右。
 
 - `weapons/` 是 v6.9 新增：只放**手持武器**大图，`weapon_knife.png` 是单帧（甩动由代码做，
   不需要第二帧）。白底必须先转透明：`tools\run_tests.ps1 -Mode knife -SrcImage <白底图>`，
@@ -44,6 +55,10 @@ assets/pixel_mod/
 | enemies | `green_zombie` | `green_splitter` 绿僵 / `zombie_spawn` 小僵尸 |
 | bosses | `frostmourn` | `elite` 碎裂督军（精英） |
 | bosses | `mecha_twin` | `boss` 深渊暴君（Boss，48×48） |
+| bosses | `plague_skull` | `plague_skull` 瘟疫骷髅（Boss，40×40）/ `plague_spawn` 疫骨小鬼 |
+| bosses | `eye_palm` | `eye_palm` 百目魔掌（Boss，40×40） |
+| bosses | `filth_golem` | `filth_golem` 腐泥巨怪（Boss，48×48） |
+| bosses | `raging_brain` | `raging_brain` 暴走脑髓（Boss，36×36） |
 
 `octo_meow`（章鱼喵）与 `abyss_overlord`（深渊督军）自带手绘立绘（`hide_base_visual`），
 **不走**这套像素管线。

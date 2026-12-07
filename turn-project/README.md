@@ -1,8 +1,8 @@
-# Rogue Incremental Demo（肉鸽增量战斗原型 v7.1）
+# Rogue Incremental Demo（肉鸽增量战斗原型 v7.5）
 
 Godot 4.x + GDScript 实现的**肉鸽（roguelike）× 增量（incremental）**战斗原型：
 波次战斗 + 局内/局外双层成长 + Steering 高级移动 + 分层状态机 + 暂停/结算流程 +
-**左键三武器攻击（魔焰刃 / 弓 / 激光）** + **每 3 波精英、每 5 波 Boss**。
+**左键三武器攻击（魔焰刃 / 弓 / 激光）** + **每 3 波精英、每 5 波 Boss**（第 40 波起换四只新 Boss）。
 `F` 自动战斗复用同一套武器与冷却（自动索敌，不会比手动打得更快）。
 **无任何外部美术与音频素材**：地图与特效用 `_draw()` 程序化绘制，敌人/玩家立绘是
 **运行时生成的 32×32 像素精灵**（`src/units/pixel_art.gd`，支持同名 PNG 一键替换），
@@ -106,17 +106,45 @@ powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode export  # 导
 | Boss「深渊暴君」 | 红色三角 + 粗发光轮廓 + 旋转尖刺 + 180×16 血条 + 名字 | 50 | 460（865） | 18 | 金币 ×4，掉 8 堆，清波 +20 |
 | Boss「章鱼喵」（第 5/10/15 波） | 程序化 128×128 九帧精灵（idle×4 + attack×5，2× 超采样 + 渐变上色 + 猫脸细节） | 40（第 5 波实际 42） | 300（713） | 14 | 同上（金币 ×4，掉 8 堆） |
 | Boss「深渊督军」（第 20 波起） | 程序化斗篷法师立绘（兜帽发光眼 + 胸核 + 环绕法球 + 地面法阵 + 飘带） + 扇形齐射/追踪弹 | 30 | 300 | 8（弹幕） | 同上 |
+| Boss「瘟疫骷髅」（第 40 波） | `plague_skull` 40×40 像素立绘（骨白颅骨 + 病毒绿眼窝） | 34 | 310（第 40 波 **10230**） | 16 | 同 Boss（+ 死亡裂 3 只疫骨小鬼） |
+| Boss「百目魔掌」（第 45 波） | `eye_palm` 40×40（五指 + 掌心巨眼 + 掌缘小眼睛） | 32 | 340（第 45 波 **13728**） | 10（弹幕） | 同上 |
+| Boss「腐泥巨怪」（第 50 波） | `filth_golem` 48×48（泥块堆成的胖子 + 泥浆滴落） | 46 | 500（第 50 波 **24250**） | 20 | 同上 |
+| Boss「暴走脑髓」（第 55 波） | `raging_brain` 36×36（双叶大脑 + 触须 + 精神波） | 30 | 265（第 55 波 **15204**） | 11（弹幕） | 同上 |
 
 - 登场：中央横幅（颜色取自敌人本体色）+ 镜头震动 + 波次音效
 - **Boss 半血狂暴**：HP ≤ 50% 时移速 ×1.5、攻速 ×1.35、本体泛红、弹「狂暴！」提示，只触发一次
 - 精英/Boss 血条**常驻显示**（小怪仅受伤后显示），由 `UnitBase._apply_rank_look()` 运行时放大并换色
 - 击杀反馈：精英横幅「精英已击杀」；Boss 横幅「BOSS 已击杀！」+ 双倍死亡粒子 + 强震动
 
-#### Boss 分派（v5.1 / v5.2）
-- `main.gd::_spawn_boss_for_wave()` 按 `boss_first_wave + boss_ranged_switch * boss_every` 分流：
-  前 3 个 Boss 波（5/10/15）是**章鱼喵**（近战 120° 横扫），第 4 个起（20+）换成**深渊督军**（7 发扇形齐射 + 单发追踪弹）
-- 两只 Boss 都复用 `scenes/units/enemy.tscn` 骨架（只换脚本 + 子节点），波次/掉落/结算逻辑完全共用；
-  属性由 `main.gd::_apply_boss_stats()` 在 `add_child()` **之前**写入（`_ready()` 会据此建碰撞/外观/状态机）
+#### Boss 分派（v5.1 / v5.2 / v7.4）
+- `main.gd::_spawn_boss_for_wave()` 三级分流，**新链条必须先判断**（否则 40 波会落进"深渊督军"的 else）：
+  - `5 / 10 / 15` → **章鱼喵**（近战 120° 横扫）
+  - `20 / 25 / 30 / 35` → **深渊督军**（7 发扇形齐射 + 单发追踪弹）
+  - `≥ 40`（`NEW_BOSS_START_WAVE`）→ `(w - 40) / boss_every` 取模 `NEW_BOSS_CHAIN`：
+    `40 瘟疫骷髅 → 45 百目魔掌 → 50 腐泥巨怪 → 55 暴走脑髓 → 60 瘟疫骷髅 …`（四只循环，数值继续按曲线长）
+- 文档里的 38/43/48/53 已对齐到本工程的 `boss_every = 5` → **40/45/50/55**
+- **血量照曲线、不照文档**：`EnemyScaler` 是二次曲线（`1 + 0.2w + 0.015w²`，40 波 ×33、55 波 ×57），
+  文档的 560/620/900/480 直接用会变成 18k+ 的墙；JSON 里给 310/340/500/265 的基数，成长交给曲线
+- 全部 Boss 都复用 `scenes/units/enemy.tscn` 骨架（只换脚本 + 子节点），波次/掉落/结算逻辑完全共用；
+  属性由 `main.gd::_apply_boss_stats()` 在 `add_child()` **之前**写入（`_ready()` 会据此建碰撞/外观/状态机），
+  像素立绘也必须在 `add_child()` **之前**注入（`_apply_pixel_look()`，否则 `_ready()` 建不出 `PixelVisual`）
+- 新 Boss 的装配顺序固定在 `_spawn_new_boss()` 里：
+  `_apply_boss_stats → 分裂字段 → _apply_pixel_look → add_child → 位置 → apply_special_visuals`
+
+##### 四只新 Boss 的机制（各管一件事，不是四根血条）
+| Boss | 机制 | 代码 |
+|---|---|---|
+| 瘟疫骷髅 | 死亡裂 **3 只疫骨小鬼**（HP = 父 HP × 0.10），复用 v6.9 的 `_spawn_split_children`；纯数据 Boss，没有专属脚本 | `data/enemies.json` + `main.gd::_spawn_split_children` |
+| 百目魔掌 | 每 **4s 凝视**视线内最近的玩家：减速到 **0.55×** 持续 1.8s + 一条预警光束；**被岩石/墙挡住就凝不到**（射线走 4\|32 层）。状态机入口是 5 发小扇形点射 | `src/enemies/eye_palm.gd` |
+| 腐泥巨怪 | **150px 泥沼**每 0.5s 刷一次减速（0.50×/0.7s）；拍中玩家再叠一段更狠的（0.45×/1.6s）。减速走 `UnitBase.slow_mult`，Boss 死了泥沼自然消失 | `src/enemies/filth_golem.gd` |
+| 暴走脑髓 | 每 2.4s 两发**慢速追踪碎片**（turn_rate 1.1，垂直变向即可甩）+ 每 6s **环形冲击**（10 发）并把贴身玩家**击退 320px/s**（走 `UnitBase.recoil`，不硬改 velocity） | `src/enemies/raging_brain.gd` |
+
+- 减速/击退都收敛到 `UnitBase`：`apply_slow(mult, duration)` 只改 `steering.max_speed`
+  （玩家与敌人共用同一上限），到期自动恢复；`add_recoil(dir, force)` 累加到 `recoil`，
+  由 `UnitBase._unit_tick` 按 325px/s² 衰减 —— **不能直接写 `velocity`**，否则下一帧被
+  `steering.update_velocity()` 覆盖
+- 弹丸生成统一走 `UnitBase.spawn_bullet(dir, dmg, speed, color, tracked, turn_rate)`
+  （原本是深渊督军的私有 `_spawn_bullet`，v7.4 提上来给新 Boss 复用）
 - 数据来自 `data/enemies.json` 的 `octo_meow` / `abyss_overlord`（`rank: boss`，不参与随机池）；
   条目缺失时回退 `main.gd` 里的内置兜底字典，不会因为改坏 JSON 就开不了局
 - 章鱼喵外观是程序化生成的 128×128 九帧精灵（`OctoMeowVisual`）：把 9 张 PNG 放进
@@ -142,14 +170,14 @@ powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode export  # 导
 | Boss 血条 | 圆角 + 2px 描边 + 5px 投影，名字与血条再拉开 6px（小屏不再粘在一起） | `unit_base.gd::_apply_rank_look` |
 
 
-### 武器（第七章）
-| 武器 | 类型 | 伤害（基础） | 射程 | 攻击间隔 | 形态 |
-|---|---|---|---|---|---|
-| 刀 | 近战 | 15 | 35px | 0.6s | 朝鼠标的 90° 扇形，可同时命中多个敌人 |
-| 弓 | 中远程 | 9 | 220px | 0.4s | 箭矢投射物（可被障碍物挡下） |
-| 激光 | 远程 | 5 | 450px | 0.15s（按住连发） | 即时射线，命中第一个敌人/障碍 |
+### 武器（第七章 · v7.2 重调）
+| 武器 | 类型 | 伤害（基础） | 射程 | 攻击间隔 | 形态 | DPS |
+|---|---|---|---|---|---|---|
+| 刀 | 近战 | **30**（原 15） | **51px**（原 35） | 0.6s | 朝鼠标的 **105°** 扇形（原 90°），可同时命中多个敌人 | 50 |
+| 弓 | 中远程 | **15**（原 9） | 220px | 0.4s | 箭矢投射物（可被障碍物挡下） + **±8° 软锁** + **后坐 26px/s** | 37.5 |
+| 激光 | 远程 | 5 | 450px | **0.22s**（原 0.15，按住连发） | 即时射线，**穿透 3 个**敌人 / 撞墙即停 | 22.7 |
 
-- 三把武器是三个 `.tres`（`src/weapons/data/`），改数值不用动代码
+- 三把武器是三个 `.tres`（`src/weapons/data/`），**数值只写在这里**，代码不做二次乘系数
 - 实际伤害 = 武器基础伤害 + `weapon_damage_bonus`（局内「磨砺利刃」与局外攻击等级带来的玩家攻击成长）
 - 命中统一走 `UnitBase.strike()`，因此**暴击、吸血、伤害数字、受击白闪**对左键与自动战斗完全一致
 - **`F` 自动战斗复用同一套武器与冷却**：`WeaponManager.auto_fire = true` 后自动瞄准最近目标（射程内才开火），
@@ -192,7 +220,7 @@ src/
   units/unit_base.gd         单位基类：HP/护甲/暴击/吸血/感知/攻击/阶级外观/Boss 狂暴/FX
   units/player_unit.gd       玩家：WASD + Steering + 冲刺 + 自动战斗（当前武器）+ 局内升级 + 武器加成
   units/unit_visual.gd       程序化外观（圆/方/菱形/三角 + 朝向指示 + 精英/Boss 光环）
-  units/pixel_art.gd         程序化像素立绘工厂：13 张 32×32（Boss 48×48）待机/攻击帧，运行时画进 ImageTexture + 静态缓存
+  units/pixel_art.gd         程序化像素立绘工厂：17 张（32/36/40/48）待机/攻击帧，运行时画进 ImageTexture + 静态缓存
   units/pixel_sprite_visual.gd 把像素立绘贴到单位：NEAREST 过滤 / 按碰撞半径定尺寸 / 底部对齐 / 攻击帧限时 / 受击闪白 / 狂暴染红
   units/unit_state_machine.gd + states/    HFSM：Idle/Chase/Attack/Flee/Reposition
   units/steering/steering_component.gd     Seek/Flee/Separation/Avoidance/Orbit/Wander
@@ -201,22 +229,26 @@ src/
   enemies/octo_meow_visual.gd 128×128 程序化九帧精灵（2× 超采样 + 渐变上色；放齐 9 张 PNG 则优先用美术帧）
   enemies/abyss_overlord.gd  深渊督军：扇形齐射 + 限转向速率的追踪弹
   enemies/abyss_overlord_visual.gd 督军立绘：斗篷/兜帽发光眼/胸核/环绕法球/地面法阵/飘带（全程序化）
+  enemies/eye_palm.gd        百目魔掌：凝视（有视线才生效）减速 + 5 发小扇形点射
+  enemies/filth_golem.gd     腐泥巨怪：150px 泥沼持续减速 + 重击叠减速
+  enemies/raging_brain.gd    暴走脑髓：慢速追踪碎片 + 环形冲击 + 贴身击退
   weapons/weapon_data.gd     武器 Resource（类型/伤害/射程/间隔/连发/颜色）
   weapons/weapon_manager.gd  挂玩家：左键攻击、右键/Q 切枪、激光按住连发、F 自动索敌、suppressed 禁火
-  weapons/melee_weapon.gd    刀：扇形范围瞬时判定（可多目标）
-  weapons/bow_weapon.gd      弓：发射 Arrow 投射物
-  weapons/laser_weapon.gd    激光：空间射线查询 + 渐隐特效
+  weapons/melee_weapon.gd    刀：扇形范围瞬时判定（可多目标）+ 命中顿帧/震屏
+  weapons/bow_weapon.gd      弓：±8° 软锁 + 后坐 + 发射 Arrow 投射物
+  weapons/laser_weapon.gd    激光：穿透式空间射线查询（最多 3 个）+ 渐隐特效
   weapons/laser_fx.gd        0.08s 渐隐射线绘制
   weapons/data/              knife.tres / bow.tres / laser.tres（只改数据即可调平衡）
   weapons/projectile/        arrow.gd + arrow.tscn
   items/ projectile / pickup
-  fx/    combat_fx / damage_number / slash_fx
+  fx/    combat_fx / damage_number / slash_fx / hit_spark_fx
   fx/camera_shake.gd      相机震动（trauma 模型，挂在玩家 Camera2D）
+  fx/hit_stop.gd          命中顿帧（time_scale 0.05× / 0.04s，三条硬规则见文件头）
   shop/shop_manager.gd    商店逻辑：3 货位 / 售罄占位 / 付费刷新（5·N）/ 波次换货
-  world/merchant.gd       固定商人：光圈摊位程序化绘制 + 交互范围 + 按 E 开摊
+  world/merchant.gd       固定商人：光圈摊位程序化绘制 + 交互范围 + 按 E 开摊（可换 world/merchant.png）
   ui/    hud / shop_ui / pause_manager / pause_menu / run_summary / main_menu
 assets/
-  pixel_mod/              替换用像素素材目录（enemies/ bosses/ player/）+ README 说明命名规则
+  pixel_mod/              替换用像素素材目录（enemies/ bosses/ player/ weapons/ world/）+ README 说明命名规则
 tests/
   smoke_test.tscn + .gd    headless 冒烟测试（波次/武器/精英/Boss/暂停/商店购买/死亡结算）
   pixel_art_test.tscn + .gd headless 像素立绘自检（贴图生成/数据映射/外观绑定/玩家立绘/分裂死亡）
@@ -329,8 +361,49 @@ powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode knife `
 
 - 没上 hit-stop：本项目打击感走 `CameraShake` + 受击闪白 + 伤害数字；`Engine.time_scale`
   会连带影响暂停/结算与自动化测试里的计时器，收益不如风险
+  - **v7.3 已补上**（见下一节），代价是三条硬规则必须一条不落地写对
 - 敌人近战（`unit_base.gd::_melee_strike`）仍是固定弧：那是给玩家看的**起手预告**，
   故意允许"挥空"，不参与同步
+
+### 命中手感：顿帧 + 穿透（v7.3）
+
+#### 顿帧 `HitStop`（`src/fx/hit_stop.gd`）
+真打中的那一瞬间把 `Engine.time_scale` 压到 **0.05** 持续 **0.04s（真实时间）**，然后弹回 1.0。
+只在**刀命中**（`melee_weapon.gd`）、**箭命中**（`arrow.gd`，0.03s）、**激光命中**（0.02s）时触发；
+落空、打墙**不顿**（和"火花只在真受伤时出现"同一条原则）。
+
+三条硬规则（缺一条都会出事，代码里逐条注释过）：
+
+| # | 规则 | 不这么做会怎样 |
+|---|---|---|
+| 1 | 已在顿帧里（`time_scale < 1`）直接 `return` | 连砍 5 刀把时间叠加成永久冻结 |
+| 2 | 计时用 `delta / Engine.time_scale` 换算回真实时间 | 普通 `Timer` / `create_timer` 的 delta 会被 `time_scale` 缩放，0.05 倍速下 0.04s 要跑 0.8s，容易永远停不回来 |
+| 3 | `_exit_tree()` 无条件 `time_scale = 1.0` | 切场景/结算后主菜单一直 0.05 倍速 |
+
+> 顿帧节点是 `PROCESS_MODE_ALWAYS`：`get_tree().paused`（死亡结算）时也能正常到期复位。
+
+#### 激光穿透（`src/weapons/laser_weapon.gd`）
+一束光最多打穿 **`MAX_PIERCE = 3`** 个敌人，撞墙/障碍立即停止：
+
+1. 循环 `intersect_ray`，每命中一个敌人就把它加进 `excluded: Array[RID]`
+   —— **不排除的话下一次查询会再次命中最近那只**，永远打不穿
+2. 从体表 `pos + dir * 0.5` 继续往后查（+0.5 防自碰撞）
+3. 命中墙/障碍/已死单位 → `end = pos` 并 `break`（不能"隔墙打死怪"）
+4. 一只都没打中 → 光束画满射程（打空也要看得见这一枪放出去了）
+5. 火花按受害者逐个生成，位置 = 本体中心；真命中才顿帧 0.02s + 震屏 0.05
+   （激光单发只有 5 点伤害，反馈要比刀轻，否则 0.22s 连发会被顿帧拖成"卡顿"）
+
+### 背景 / 商人贴图钩子（v7.5）
+
+两个**场景级**美术钩子，都是"有 PNG 就用、没有就程序化"，不改一行代码：
+
+| 贴图 | 落地逻辑 | 没有贴图时 |
+|---|---|---|
+| `assets/pixel_mod/world/background.png` | `main.gd::_setup_background()` 建 `Sprite2D`，`region_rect = arena_size` + `TEXTURE_REPEAT_ENABLED` **平铺**（不是拉伸），`z_index = -10`；`_draw()` 不再画地砖与网格，只保留 3px 竞技场边框 | 程序化地砖 + 160px 网格 |
+| `assets/pixel_mod/world/merchant.png` | `merchant.gd::_setup_art()` 在摊位底座上立一张贴图（底边对齐底座 `y=26`、水平居中、`NEAREST`），并跳过斗篷/尖帽/眼睛；光圈、底座、金币光点仍程序化 | 程序化斗篷 + 尖帽商人 |
+
+> 为什么背景要平铺而不是缩放：32×32 的地砖拉成 2200px 会糊成一整块色斑；
+> 为什么商人只换人、不换光圈：光圈是"可以按 E"的玩法提示，不能被贴图顶掉。
 
 ## 5. 测试
 
@@ -377,6 +450,7 @@ powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode knife `
 会自动：加载战场 → 暂停/恢复 → 三武器切换 + 三种攻击命中木桩 → 相机震动 →
 购买升级 → 强制进入第 3 波（精英）→ 强制进入第 5 波（Boss）+ 半血狂暴 →
 自动战斗（`suppressed` 禁火 + 当前武器开火 + 与手动共用冷却）→
+**新 Boss 链（40/45/50/55/60）+ 四套机制** → **激光穿透** → **顿帧** →
 死亡触发结算 → 校验局外灵魂购买 → 退出（exit code 0）。
 
 > 跳波使用 `main.gd::debug_start_wave(n)`（仅供调试/测试：停表、清空 pending、立即开波），
@@ -390,10 +464,10 @@ Get-Content "$env:APPDATA\Godot\app_userdata\Rogue Incremental Demo\smoke_log.tx
 ```
 
 已通过的行为（实测数据，武器伤害会随本机存档的攻击等级提高）：
-- 武器循环：`刀(Melee) → 弓(Bow) → 激光(Laser) → 刀`，HUD 标签同步为「武器 刀 · 近战 · 35 伤害 / 0.60s (右键/Q)」
-- 刀 26px 命中 `15 + 攻击加成`；弓 180px 箭矢命中 `9 + 攻击加成`；激光 280px 射线命中 `5 + 攻击加成`
-  （本机存档加成 +20 时实测为 `35 / 29 / 25`；新存档加成为 0，即 `15 / 9 / 5`）
-- 自动战斗：`suppressed=true` 时 `try_attack_at` 被拒、木桩 0 伤害；`auto_fire=true` 时自动开火一次造成 35（刀），
+- 武器循环：`刀(Melee) → 弓(Bow) → 激光(Laser) → 刀`，HUD 标签同步为「武器 魔焰刃 · 近战 · 50 伤害 / 0.60s (右键/Q)」
+- 刀 26px 命中 `30 + 攻击加成`；弓 180px 箭矢命中 `15 + 攻击加成`（箭速 775 + 软锁 8°）；激光 280px 射线命中 `5 + 攻击加成`
+  （本机存档加成 +20 时实测为 `50 / 35 / 25`；新存档加成为 0，即 `30 / 15 / 5`）
+- 自动战斗：`suppressed=true` 时 `try_attack_at` 被拒、木桩 0 伤害；`auto_fire=true` 时自动开火一次造成 52（刀），
   随后手动攻击被同一冷却拒绝（共用冷却）
 - 波次规则：`1:Normal  3:Elite  5:Boss  6:Elite  10:Boss  15:Boss`
 - 精英波：第 3 波生成 1~2 只「碎裂督军」，半径 28、HP 216/216、血条 `110×12` 可见、名字可见、金币 24
@@ -405,9 +479,18 @@ Get-Content "$env:APPDATA\Godot\app_userdata\Rogue Incremental Demo\smoke_log.tx
 - 相机震动：`shake(0.6)` → `trauma=0.58 offset=(-0.41,-1.51)` → 1s 后 `trauma=0.000 offset=(0.00,0.00)`
 - BGM 压低：暂停 `bgm_ducked=true vol=-30.0dB` → 恢复 `bgm_ducked=false vol=-18.0dB`
 - 同型速度浮动：6 只同型 `min=90.6 max=100.9 均值=97.0`（离差 -6.6%/+4.0%，落在 ±8% 内）
-- 特效同步（v7.1）：刀命中 2 只木桩 → 真实受伤 2 / 火花 2，弧半径 `36.7 + 10 = 46.7`、半角 39.4°、
-  全部命中点被罩住（`溢出 0.00°`）；刀落空 → 火花 0、弱弧透明度 `0.45`、半径 = `reach 35`；
-  弓 1 命中 → 1 火花；激光 1 命中 → 1 火花，火花落在木桩体表 `16.0px`（= 碰撞半径）
+- 特效同步（v7.1）：刀命中 2 只木桩 → 真实受伤 2 / 火花 2，弧半径 `36.7 + 10 = 46.7`、半角 40.6°、
+  全部命中点被罩住（`溢出 0.00°`）；刀落空 → 火花 0、弱弧透明度 `0.45`、半径 = `reach 51`；
+  弓 1 命中 → 1 火花；激光 1 命中 → 1 火花，火花落在木桩本体
+- 新 Boss 链（v7.4）：`40→瘟疫骷髅(HP 10230) / 45→百目魔掌(13728) / 50→腐泥巨怪(24250) / 55→暴走脑髓(15204) / 60→瘟疫骷髅`
+  —— 五只全部有像素立绘、全部 `is_boss`，第 60 波回到链条第一个（说明会循环）
+- 新 Boss 机制：瘟疫骷髅击杀后裂出 **3 只疫骨小鬼**；百目魔掌 `cast_gaze=true` 且玩家移速倍率 `0.55`
+  （上限 `111/202`）；腐泥巨怪泥沼把玩家压到 `0.50`（`101/202`），**1.0s 后自动恢复 1.00/202**；
+  暴走脑髓 `scream()` 生成 **10 发**环形弹幕并把贴身玩家击退 `320px/s`
+- 激光穿透（v7.3）：4 只木桩排成 130/200/270/340px 直线 → 掉血 `[1]25 [2]25 [3]25 [4]0`，
+  正好打穿 3 只（`MAX_PIERCE`），火花 3 个 = 真实受伤 3 个
+- 顿帧（v7.3）：`freeze()` → `time_scale=0.050`；再 `freeze(0.5s, 0.02×)` 仍 `0.050`（**不叠加**）；
+  0.15s 真实时间后回到 `1.000`（自动复位）
 
 ### 5.3 headless 像素立绘自检
 
@@ -420,7 +503,7 @@ powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode pixel
 
 | 段 | 校验内容 |
 |---|---|
-| 1. 程序化贴图 | 13 个 art id 全部可生成、画布尺寸对（32×32，`mecha_twin` 48×48）、不透明像素 ≥ 80（防止画空）、攻击帧与待机帧**逐像素不同**、同 id 二次访问命中静态缓存（同一实例）、未知 id 返回 `null` |
+| 1. 程序化贴图 | **17 个 art id** 全部可生成、画布尺寸对（32×32，`mecha_twin`/`filth_golem` 48×48，`plague_skull`/`eye_palm` 40×40，`raging_brain` 36×36）、不透明像素 ≥ 80（防止画空）、攻击帧与待机帧**逐像素不同**、同 id 二次访问命中静态缓存（同一实例）、未知 id 返回 `null` |
 | 2. 数据映射 | `GameData.enemy_art()` 内置映射、`sprite_for()` 取到对应贴图、`sprite_height()` 原始像素高、`clear_sprite_cache()` 后仍能重新解析 |
 | 3. 外观绑定 | 实例化 `enemy.tscn` + 注入像素字段 → `Sprite2D.texture` 正确、`TEXTURE_FILTER_NEAREST`、`scale` 与 `pixel_art_scale` 一致、精灵底边对齐脚下、`flip_h` 随朝向、攻击帧到点自动回落待机、受击闪白、狂暴染红、精英血条位置随立绘高度上移；**反向用例**：不注入时回落到几何外观且 `has_pixel_sprite() == false` |
 | 4. 玩家 / 分裂 | 玩家用 `hero` 立绘（≠ 蓝甲兵）、`PlayerUnit` 已挂像素精灵；刷 `green_splitter` → 打死 → **先**分裂出 2 只 `zombie_spawn`（HP = 父 HP × `split_hp_scale`、金币压到 1、不会再分裂、血条 `max` 与血量一致、子代同样带立绘）**再**判清波 |
@@ -438,7 +521,13 @@ powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode pixel
 | 武器数值 | `src/weapons/data/knife.tres` / `bow.tres` / `laser.tres`（伤害 / 射程 / 间隔 / 连发 / 颜色） |
 | 武器伤害成长 | `player_unit.gd::BASE_DAMAGE` 与 `weapon_damage_bonus`（升级/局外攻击力自动叠加） |
 | 武器实际攻速 | `weapon_manager.gd::current_interval()`（下限 `0.06s`，攻速倍率下限 `0.25`） |
-| 自动索敌宽容度 | `weapon_manager.gd::_auto_fire_tick()` 的 `body_radius * 0.8`（太小会站着不开火，太大会隔墙锁敌） |
+| 自动索敌宽容度 | `weapon_manager.gd::_auto_fire_tick()` 的 `current_range() + t.body_radius`（v7.2 去掉了 0.8 折扣：自动战斗的"能打"必须和刀的真实判定一致） |
+| 弓的软锁 / 后坐 / 箭速 | `bow_weapon.gd::AIM_ASSIST_DEG`（±8°）/ `RECOIL_PUSH`（26）/ `ARROW_SPEED`（775） |
+| 箭矢命中框 | `arrow.gd::HITBOX_MULT`（1.5；改的是 `duplicate()` 出来的副本，不动共享 sub-resource） |
+| 激光穿透个数 | `laser_weapon.gd::MAX_PIERCE`（默认 3；撞墙永远停，不受这个值影响） |
+| 顿帧时长 / 强度 | `src/fx/hit_stop.gd::DEFAULT_DURATION`（0.04s）/ `DEFAULT_SCALE`（0.05）；调用点在刀/箭/激光的真命中分支 |
+| 减速 / 击退 | `unit_base.gd::apply_slow(mult, duration)`、`add_recoil(dir, force)`、`RECOIL_DECAY`（325px/s²）；Boss 侧参数在各自脚本的 `@export` |
+| 新 Boss 链起点 / 顺序 | `main.gd::NEW_BOSS_START_WAVE`（40）与 `NEW_BOSS_CHAIN`（四只 id 的顺序） |
 | 自动战斗站位 | `player_unit.gd::_auto_direction()` 的 `current_range() * 0.78`（夹在 26~260px） |
 | 波次类型频率 | `main.gd::elite_every` / `boss_every`（默认 3 / 5） |
 | 精英 / Boss 属性 | `data/enemies.json` 的 `elite` / `boss` 条目（`rank` 必须保持 `elite` / `boss`，否则会进随机池） |
@@ -460,7 +549,8 @@ powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode pixel
 | 立绘画法 / 配色 | `pixel_art.gd` 的 `_art_xxx()` 与 `_XXX_PALETTE`（改色板即可整体换皮，如 `_HERO_PALETTE`） |
 | 攻击帧停留 | `pixel_sprite_visual.gd::attack_frame_time`（默认 0.14s，实际再除以攻速倍率） |
 | 换真素材 | 同名 PNG 丢进 `assets/pixel_mod/{enemies,bosses,player}/`（命名见该目录 README） |
-| 死亡分裂 | `data/enemies.json` 的 `split_count` / `split_hp_scale` / `split_enemy`（默认绿僵 2 只 ×0.30） |
+| 背景 / 商人贴图 | `assets/pixel_mod/world/background.png`、`world/merchant.png`（丢图即接管；逻辑在 `main.gd::_setup_background` / `merchant.gd::_setup_art`） |
+| 死亡分裂 | `data/enemies.json` 的 `split_count` / `split_hp_scale` / `split_enemy`（绿僵 2 只 ×0.30；瘟疫骷髅 3 只 ×0.10） |
 
 ## 7. 已知取舍
 
@@ -476,8 +566,9 @@ powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode pixel
 - **激光不用 RayCast2D 节点**：`RayCast2D.force_raycast_update()` 在非物理帧会使用上一物理帧的变换，
   鼠标点击时容易漏检；改为 `PhysicsRayQueryParameters2D` 直接查询（`mask=6`，排除玩家自身，
   起点从身体边缘外开始）。视觉上仍是瞬发射线 + 0.08s 渐隐
-- 精英/Boss 的差异来自"体型 + 专属立绘 + 常驻血条 + 半血狂暴"，没有专属技能/召唤；
-  章鱼喵是近战，玩家仍可用激光远距离风筝（后续可给 Boss 加 Reposition 绕行）
+- 精英/Boss 的差异来自"体型 + 专属立绘 + 常驻血条 + 半血狂暴 + 专属机制"；
+  第 5/10/15 波章鱼喵与 20+ 深渊督军仍可用激光远距离风筝，40 波起的四只新 Boss
+  才开始"惩罚站桩"（凝视减速 / 泥沼减速 / 环形击退）
 - 测试里的木桩只关 `_physics_process`（含状态机），保留物理体；若直接
   `process_mode = DISABLED`，木桩会从物理空间消失，导致箭矢/射线都检测不到
 - 导出用的是 **mono 模板**（本机只装了 mono 编辑器+模板）：产物约 105MB 单文件。纯 GDScript 工程不会加载 C# 程序集，

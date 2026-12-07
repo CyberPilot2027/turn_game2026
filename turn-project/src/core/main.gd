@@ -151,11 +151,14 @@ var wave_kind: String = "Normal"
 var pending_spawns: int = 0
 var wave_running: bool = false
 var run_over: bool = false
+## v7.5：是否已经用真背景贴图（决定 _draw 还画不画程序化地砖 + 网格）
+var _has_bg_texture: bool = false
 
 func _ready() -> void:
 	randomize()
 	SfxManager.set_bgm_ducked(false)
 	GameManager.start_run()
+	_setup_background()
 	_build_walls()
 	_scatter_obstacles()
 	_spawn_player()
@@ -174,6 +177,27 @@ func _ready() -> void:
 # ============================================================
 # 场景构建
 # ============================================================
+## v7.5 背景贴图钩子：res://assets/pixel_mod/world/background.png 存在就用它平铺，
+## 没有就继续用程序化地砖 + 网格。美术把图丢进目录即可，不改一行代码。
+## 贴图按重绘平铺（TEXTURE_REPEAT）而不是拉伸：32×32 的地砖拉成 2200px 会糊成一片
+func _setup_background() -> void:
+	var tex: Texture2D = GameData.load_sprite("world/background.png")
+	if tex == null:
+		return
+	var sprite := Sprite2D.new()
+	sprite.name = "Background"
+	sprite.texture = tex
+	sprite.centered = false
+	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	sprite.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+	sprite.region_enabled = true
+	sprite.region_rect = Rect2(Vector2.ZERO, arena_size)
+	sprite.position = -arena_size * 0.5
+	sprite.z_index = -10
+	add_child(sprite)
+	_has_bg_texture = true
+	queue_redraw()
+
 func _build_walls() -> void:
 	var body := StaticBody2D.new()
 	body.name = "ArenaWalls"
@@ -199,18 +223,21 @@ func _build_walls() -> void:
 func _draw() -> void:
 	var half := arena_size * 0.5
 	var rect := Rect2(-half, arena_size)
-	draw_rect(rect, Color(0.075, 0.085, 0.115), true)
-	# 网格
-	var step := 160.0
-	var grid_color := Color(0.13, 0.15, 0.2, 0.7)
-	var x := -half.x
-	while x <= half.x:
-		draw_line(Vector2(x, -half.y), Vector2(x, half.y), grid_color, 1.0)
-		x += step
-	var y := -half.y
-	while y <= half.y:
-		draw_line(Vector2(-half.x, y), Vector2(half.x, y), grid_color, 1.0)
-		y += step
+	# 有背景贴图就不再画地砖/网格（否则会把贴图整块盖掉）
+	if not _has_bg_texture:
+		draw_rect(rect, Color(0.075, 0.085, 0.115), true)
+		# 网格
+		var step := 160.0
+		var grid_color := Color(0.13, 0.15, 0.2, 0.7)
+		var x := -half.x
+		while x <= half.x:
+			draw_line(Vector2(x, -half.y), Vector2(x, half.y), grid_color, 1.0)
+			x += step
+		var y := -half.y
+		while y <= half.y:
+			draw_line(Vector2(-half.x, y), Vector2(half.x, y), grid_color, 1.0)
+			y += step
+	# 竞技场边框始终画在最上层：有没有背景贴图都要看得清"墙在哪"
 	draw_rect(rect, Color(0.24, 0.55, 0.68, 0.55), false, 3.0)
 
 func _scatter_obstacles() -> void:
