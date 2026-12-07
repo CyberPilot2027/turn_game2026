@@ -27,7 +27,7 @@ func _ready() -> void:
 	wave_label.text = "波次 1"
 	enemy_label.text = "场上敌人 0"
 	auto_label.text = "自动战斗: 关 (F)"
-	weapon_label.text = "武器 刀 · 近战 (右键)"
+	weapon_label.text = "武器 魔焰刃 · 近战 (右键)"
 	banner.modulate.a = 0.0
 	tips.text = "WASD 移动　左键攻击　右键/Q 换武器　Shift 冲刺　F 自动战斗　E 找商人　ESC 暂停"
 

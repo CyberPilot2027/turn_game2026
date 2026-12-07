@@ -1,11 +1,12 @@
-# Rogue Incremental Demo（肉鸽增量战斗原型 v6.0）
+# Rogue Incremental Demo（肉鸽增量战斗原型 v6.9）
 
 Godot 4.x + GDScript 实现的**肉鸽（roguelike）× 增量（incremental）**战斗原型：
 波次战斗 + 局内/局外双层成长 + Steering 高级移动 + 分层状态机 + 暂停/结算流程 +
-**左键三武器攻击（刀 / 弓 / 激光）** + **每 3 波精英、每 5 波 Boss**。
+**左键三武器攻击（魔焰刃 / 弓 / 激光）** + **每 3 波精英、每 5 波 Boss**。
 `F` 自动战斗复用同一套武器与冷却（自动索敌，不会比手动打得更快）。
 **无任何外部美术与音频素材**：地图与特效用 `_draw()` 程序化绘制，敌人/玩家立绘是
 **运行时生成的 32×32 像素精灵**（`src/units/pixel_art.gd`，支持同名 PNG 一键替换），
+手持刀是**单帧甩动**（`src/weapons/weapon_sprite.gd`，同样支持真图一键接管），
 音效用 16bit PCM 运行时合成。
 
 ---
@@ -31,6 +32,7 @@ Godot 4.x + GDScript 实现的**肉鸽（roguelike）× 增量（incremental）*
 powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1                # headless 冒烟测试（默认）
 powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode pixel   # 像素立绘自检（约 2s）
 powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode preview # 导出立绘 PNG（挑图/给美术参照）
+powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode knife   # 白底大图 → 透明 PNG（v6.9 刀贴图）
 powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode editor  # 打开编辑器，按 F5 手动试玩
 powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode game    # 直接启动游戏
 powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode export  # 导出 Windows 单文件 exe
@@ -267,6 +269,39 @@ export_presets.cfg        Windows Desktop 导出预设（单文件 + 内嵌 pck�
 - 想看图不用开游戏：`-Mode preview` 会把全套立绘导出成 4× 放大的 png，
   `build/pixel_art_preview/_sheet.png` 是一张两行拼图（上排待机 / 下排攻击）
 
+### 手持武器（v6.9：品红魔焰刃）
+| 件 | 文件 | 说明 |
+|---|---|---|
+| 程序化刀 | `src/weapons/weapon_art.gd` | 32×32 品红焰刃：刃身按“到中轴的距离”着色（外深紫 → 品红 → 白炽），锯齿焰边 + 金护手 + 深紫柄。静态缓存；`hilt_uv()/tip_uv()` 给出刀柄/刀尖在贴图里的位置 |
+| 持握表现 | `src/weapons/weapon_sprite.gd` | `Node2D` 挂玩家下：**单帧**不切帧，靠 `rotation` tween（0.08s 甩出 / 0.10s 回弹）+ **刀柄支点** + **品红拖尾**读出挥砍 |
+| 真素材 | `assets/weapons/weapon_knife.png` | 存在即优先使用（其次 `assets/pixel_mod/weapons/weapon_knife.png`），缺失回落程序化刀 |
+| 预处理 | `tools/white_bg_to_alpha.gd` | 白底 → 透明：四边洪水填充（刀身内部高光不会被抠）+ 去白边 + 裁到内容边界，并打印 `hilt_uv/tip_uv` 参考值 |
+| 接入 | `src/units/player_unit.gd` | `weapon_changed → set_weapon()`（弓/激光没有手持配置即隐藏）、`fired → play_attack()`；`_ready` 里主动同步一次（`WeaponManager` 在子节点 `_ready` 时已经发过信号了） |
+
+换图时最容易踩的三个坑：
+
+- **支点必须是刀柄**：`Sprite2D.offset = -(hilt_uv - 0.5) × 贴图尺寸`。写死像素值只对某一张裁切图成立，
+  换图后就会变成“以图心转圈”的飞刀
+- **朝左用负 `scale.x` 镜像**（不是 `flip_h`）：`offset` 跟着一起镜像，刀柄仍在原点，左右共用同一套角度
+- **对齐角 `align_deg = 46°`**：美术里刀尖相对刀柄朝右上 −46°，要指向“面向”就得 +46°；镜像后同样成立
+
+换成真素材（白底大图）：
+
+```powershell
+# 1) 抠图 + 去白边 + 裁边界（产物默认覆盖 assets/weapons/weapon_knife.png）
+powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode knife `
+  -SrcImage 'D:\art\weapon_knife_src.png' -Crop '60,20,1150,1200' -MaxSize 512
+# 2) 日志末尾会给「支点参考」：把 hilt_uv / tip_uv 填进 weapon_sprite.gd::CFG["Melee"]
+# 3) 跑一次 -Mode pixel：贴图来源、画布、支点、甩幅、拖尾、镜像、切枪全都有断言
+```
+
+- `world_length = 40`（世界像素）配 `world_length / 刀柄→刀尖像素距离` 自动缩放，
+  **多大的图进来都长同一个尺寸**，不用手调 `scale`
+- 甩刀期间 `_process` 不碰 `rotation`（交给 tween）；拖尾用世界坐标（`top_level`）采样刀尖，
+  面朝左/右、跑动中都不会“拖尾黏在身上”
+- 弧光 / HUD 武器文本 / 刀身荧光 都取 `knife.tres::icon_color`（品红 `(1, 0.30, 0.85)`），
+  改一处三处一起变
+
 ## 5. 测试
 
 ### 5.1 编辑器内手动测试（推荐先跑一遍）
@@ -280,9 +315,9 @@ export_presets.cfg        Windows Desktop 导出预设（单文件 + 内嵌 pck�
 | 步骤 | 操作 | 预期 |
 |---|---|---|
 | 1 | 按 `F5`（运行项目） | 进入主菜单（`main_menu.tscn`） |
-| 2 | 点"开始游戏" | 进入 `main.tscn`，角色出现在竞技场中央，HUD 显示"波次 1"与"武器 刀 · 近战 · 35 伤害 / 0.60s"（数值含本机局外加成） |
+| 2 | 点"开始游戏" | 进入 `main.tscn`，角色出现在竞技场中央，HUD 显示"波次 1"与"武器 魔焰刃 · 近战 · 35 伤害 / 0.60s"（数值含本机局外加成） |
 | 3 | `WASD` 移动、`Shift` 冲刺 | 平滑加速、分离、绕开障碍；冲刺有冷却 |
-| 4 | 鼠标左键攻击，右键 / `Q` 切换武器 | 刀：扇形斩击弧；弓：箭矢飞出并在命中处掉血；激光：瞬发青色射线（0.08s 渐隐）。HUD 武器名/伤害/间隔随之变化 |
+| 4 | 鼠标左键攻击，右键 / `Q` 切换武器 | 刀：品红扇形斩击弧 + 手上刀绕刀柄甩一下并拖出荧光尾；弓：箭矢飞出并在命中处掉血；激光：瞬发青色射线（0.08s 渐隐）。HUD 武器名/伤害/间隔随之变化 |
 | 5 | 按住左键用激光 | 每 0.15s 连发一条射线（弓/刀按住不会连发） |
 | 6 | 按 `F` 开自动战斗 | 角色自行索敌、追击，并用**当前武器**开火（切枪后立刻换招）；伤害数字与手动一致 |
 | 7 | 走到出生点上方的商人身上（90px 内）按 `E`，点第一件货（或按 `1`） | 货摊 3 件货，显示稀有度/名称/说明/价格；购买后金币减少、属性生效、该货位变"已售罄"；刷新价 `5 → 10` |
@@ -348,7 +383,7 @@ powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode pixel
 # 等价于：godot --headless --path . res://tests/pixel_art_test.tscn
 ```
 
-约 2 秒跑完，退出码 0 即通过；日志在 `user://pixel_art_test_log.txt`。分四段：
+约 2 秒跑完，退出码 0 即通过；日志在 `user://pixel_art_test_log.txt`。分五段：
 
 | 段 | 校验内容 |
 |---|---|
@@ -356,6 +391,7 @@ powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode pixel
 | 2. 数据映射 | `GameData.enemy_art()` 内置映射、`sprite_for()` 取到对应贴图、`sprite_height()` 原始像素高、`clear_sprite_cache()` 后仍能重新解析 |
 | 3. 外观绑定 | 实例化 `enemy.tscn` + 注入像素字段 → `Sprite2D.texture` 正确、`TEXTURE_FILTER_NEAREST`、`scale` 与 `pixel_art_scale` 一致、精灵底边对齐脚下、`flip_h` 随朝向、攻击帧到点自动回落待机、受击闪白、狂暴染红、精英血条位置随立绘高度上移；**反向用例**：不注入时回落到几何外观且 `has_pixel_sprite() == false` |
 | 4. 玩家 / 分裂 | 玩家用 `hero` 立绘（≠ 蓝甲兵）、`PlayerUnit` 已挂像素精灵；刷 `green_splitter` → 打死 → **先**分裂出 2 只 `zombie_spawn`（HP = 父 HP × `split_hp_scale`、金币压到 1、不会再分裂、血条 `max` 与血量一致、子代同样带立绘）**再**判清波 |
+| 5. 手持武器（v6.9） | 贴图解析（真素材优先 → 程序化刀兜底）、32×32 画布、刀柄/刀尖像素不透明、`knife.tres` 品红与 `WeaponArt.MAGENTA` 一致；玩家挂了 `WeaponVisual`、默认武器显形、`TEXTURE_FILTER_NEAREST`、`z_index=4`、**支点 = 刀柄**（`offset` 对齐 `-(hilt_uv-0.5)×尺寸`）、出手 0.04s 内 Δ>0.2rad、拖尾 ≥2 点、0.18s 后回弹到待机角并清空拖尾、朝左负 `scale.x` 镜像、切弓隐藏 / 切回显形、真实 `try_attack_at()` 触发甩刀 |
 
 > 分裂必须先于 `_check_wave_clear`：否则场面已"清空"，子代成了永远打不完的孤儿。
 > 这条顺序在 `main.gd::_on_enemy_died` 里，测试第 4 段就是它的回归护栏。

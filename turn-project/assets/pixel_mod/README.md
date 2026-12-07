@@ -11,7 +11,14 @@ assets/pixel_mod/
   enemies/   <art_id>.png   + <art_id>_attack.png     # 杂兵
   bosses/    <art_id>.png   + <art_id>_attack.png     # 精英 / Boss
   player/    hero.png       + hero_attack.png         # 玩家
+  weapons/   weapon_knife.png                         # 手持武器（v6.9，单帧，无 _attack）
 ```
+
+- `weapons/` 是 v6.9 新增：只放**手持武器**大图，`weapon_knife.png` 是单帧（甩动由代码做，
+  不需要第二帧）。白底必须先转透明：`tools\run_tests.ps1 -Mode knife -SrcImage <白底图>`，
+  产物直接写回 `assets/weapons/weapon_knife.png`（这条通道优先级更高）
+- 换刀图后跑一次 `-Mode pixel`：支点（`hilt_uv`）、甩幅、拖尾、镜像都有断言；
+  刀柄/刀尖的 UV 在 `src/weapons/weapon_sprite.gd::CFG["Melee"]`
 
 - `art_id` 与 `data/enemies.json` 里的 `art` 字段一致（没写 `art` 的用 `game_data.gd::ENEMY_ART` 内置映射）
 - 没有 `_attack.png` 时，攻击帧**复用待机帧**（不会和其他立绘风格混搭）

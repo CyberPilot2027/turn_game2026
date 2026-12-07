@@ -9,6 +9,7 @@
       smoke   —— headless 冒烟测试 tests/smoke_test.tscn（默认，退出码 0 即通过）
       pixel   —— headless 像素立绘自检 tests/pixel_art_test.tscn（约 2s，改美术先跑这个）
       preview —— 把程序化像素立绘导出成 4× 放大 png 到 build\pixel_art_preview\（挑图/给美术参照）
+      knife   —— 白底大图 → 透明 PNG（v6.9 品红魔焰刃预处理），产物直接被 WeaponSprite 接管
       game   —— 直接启动游戏（跳过编辑器）
       editor —— 用编辑器打开本工程（随后可按 F5 手动试玩）
       export —— 导出 Windows 单文件 exe 到 build\
@@ -19,16 +20,29 @@
     powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode preview
     powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode editor
     powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode smoke -GodotExe 'D:\Godot\Godot.exe'
+    powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode knife -SrcImage 'D:\art\weapon_knife_src.png' -Crop '60,20,1150,1200' -MaxSize 512
 #>
 param(
-    [ValidateSet('smoke', 'pixel', 'preview', 'game', 'editor', 'export')]
+    [ValidateSet('smoke', 'pixel', 'preview', 'knife', 'game', 'editor', 'export')]
     [string]$Mode = 'smoke',
 
     # 工程根目录，默认是本脚本上一级
     [string]$ProjectPath = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path,
 
     # 手动指定 Godot 可执行文件（优先级最高）
-    [string]$GodotExe = ''
+    [string]$GodotExe = '',
+
+    # ↓ 以下四个只在 -Mode knife（白底抠图）时用
+    # 源图：白底大图，绝对路径最省事
+    [string]$SrcImage = '',
+    # 产物：默认覆盖 assets\weapons\weapon_knife.png，丢进游戏即生效
+    [string]$OutImage = 'res://assets/weapons/weapon_knife.png',
+    # 先裁掉画布外的空白/水印：x,y,w,h
+    [string]$Crop = '',
+    # 长边上限（0 = 不缩放）；512 对 126px 的屏幕上尺寸已经绰绰有余
+    [int]$MaxSize = 0,
+    # 判定“白”的门槛 0~255；底不纯白就往下调
+    [int]$Thresh = 235
 )
 
 $ErrorActionPreference = 'Stop'
@@ -135,6 +149,34 @@ switch ($Mode) {
             exit 1
         }
         Write-Host "导出完成：直接用图片浏览器打开 _sheet.png 看全套立绘" -ForegroundColor Green
+    }
+    'knife' {
+        # 白底大图 → 透明 PNG（v6.9 品红魔焰刃）：抠图 + 去白边 + 裁到内容边界
+        if (-not $SrcImage) {
+            Write-Host @'
+用法：tools\run_tests.ps1 -Mode knife -SrcImage <白底大图> [参数]
+  -Crop    x,y,w,h   先裁掉画布外的空白/水印（可选）
+  -MaxSize 512       长边上限，0 = 不缩放
+  -Thresh  235       “白”的门槛，底不纯白就往下调
+  -OutImage          产物路径，默认 res://assets/weapons/weapon_knife.png
+'@
+            exit 1
+        }
+        $exe = Resolve-Godot -PreferConsole
+        $argList = @('--headless', '--path', $ProjectPath,
+            '--script', 'res://tools/white_bg_to_alpha.gd', '--',
+            "--in=$SrcImage", "--out=$OutImage", "--thresh=$Thresh")
+        if ($Crop) { $argList += "--crop=$Crop" }
+        if ($MaxSize -gt 0) { $argList += "--max=$MaxSize" }
+        Write-Host "Godot：$exe`n"
+        & $exe @argList
+        $code = $LASTEXITCODE
+        if ($code -ne 0) {
+            Write-Host "`n抠图失败：exit=$code（先把 -Thresh 往下调试试）" -ForegroundColor Red
+            exit $code
+        }
+        Write-Host "`n抠图完成：$OutImage" -ForegroundColor Green
+        Write-Host '重进游戏即可看到手持刀换图（缺 hilt_uv/tip_uv 时用日志里的“支点参考”填 WeaponSprite.CFG）'
     }
     'game' {
         $exe = Resolve-Godot

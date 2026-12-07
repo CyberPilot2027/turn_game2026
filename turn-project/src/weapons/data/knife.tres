@@ -5,10 +5,10 @@
 [resource]
 script = ExtResource("1_weapon")
 weapon_type = "Melee"
-display_name = "刀"
+display_name = "魔焰刃"
 damage = 15.0
 attack_interval = 0.6
 range_length = 35.0
 range_arc_deg = 90.0
 hold_to_fire = false
-icon_color = Color(0.82, 0.88, 1, 1)
+icon_color = Color(1, 0.3, 0.85, 1)

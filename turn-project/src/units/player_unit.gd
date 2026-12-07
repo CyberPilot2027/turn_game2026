@@ -24,6 +24,7 @@ var _base_attack_cooldown: float = 0.8
 var _base_move_speed: float = 110.0
 
 @onready var camera: Camera2D = get_node_or_null("Camera2D")
+@onready var weapon_visual: WeaponSprite = get_node_or_null("WeaponVisual")
 @onready var weapon_manager: WeaponManager = get_node_or_null("WeaponManager")
 
 func _ready() -> void:
@@ -41,6 +42,7 @@ func _ready() -> void:
 		weapon_manager.weapon_changed.connect(_on_weapon_changed)
 		weapon_manager.fired.connect(_on_weapon_fired)
 		weapon_manager.auto_fire = auto_battle
+	_sync_weapon_visual(current_weapon())
 	weapon_changed.emit(current_weapon())
 
 ## 玩家立绘解析：res://assets/pixel_mod/player/hero.png（+ _attack 帧）→ 程序化占位
@@ -55,6 +57,8 @@ func _setup_pixel_look() -> void:
 func _on_weapon_fired(_weapon: WeaponData) -> void:
 	if pixel_visual != null and pixel_visual.has_sprite():
 		pixel_visual.play_attack(attack_rate_mult)
+	if weapon_visual != null:
+		weapon_visual.play_attack()
 
 ## 当前武器（HUD 绑定/测试用）
 func current_weapon() -> WeaponData:
@@ -62,6 +66,7 @@ func current_weapon() -> WeaponData:
 
 func _on_weapon_changed(weapon: WeaponData) -> void:
 	weapon_changed.emit(weapon)
+	_sync_weapon_visual(weapon)
 
 func _physics_process(delta: float) -> void:
 	_unit_tick(delta)
@@ -172,3 +177,11 @@ func apply_upgrade(stat: String, value: float) -> void:
 
 func dash_cooldown_left() -> float:
 	return _dash_cd
+
+## 手持武器外观（v6.9）：刀显形，弓/激光隐藏（本工程没有它们的手持表现）
+## 注意：WeaponManager 在子节点 _ready 时就 emit 过 weapon_changed，
+## 那时玩家还没连上信号，所以 _ready() 里必须再主动同步一次
+func _sync_weapon_visual(weapon: WeaponData) -> void:
+	if weapon_visual == null:
+		return
+	weapon_visual.set_weapon("" if weapon == null else weapon.weapon_type)

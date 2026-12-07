@@ -1,4 +1,4 @@
-extends Node
+﻿extends Node
 ## 像素立绘自检（v6.0）：程序化贴图 / 数据映射 / 注入链路 / 玩家立绘 / 死亡分裂
 ## 运行：godot --headless --path . res://tests/pixel_art_test.tscn
 ## 退出码：0 = 全部通过，1 = 有断言失败
@@ -28,6 +28,7 @@ func _ready() -> void:
 	_check_data_mapping()
 	await _check_binding()
 	await _check_player()
+	await _check_weapon_visual()
 	await _check_split()
 	note("=== pixel art test end：%s（失败 %d 项）===" % ["通过" if _fails == 0 else "失败", _fails])
 	if _log != null:
@@ -282,3 +283,87 @@ func _check_split() -> void:
 		ok(k.split_count == 0, "子代不会再分裂（防无限裂）")
 		ok(k.has_pixel_sprite(), "子代也带像素立绘（%s）" % ("green_zombie" if k.pixel_idle != null else "无"))
 		ok(is_equal_approx(k.hp_bar.max_value, float(expect_hp)), "子代血条 max = %.0f 与血量一致" % k.hp_bar.max_value)
+
+
+# ------------------------------------------------------------
+# 6. 手持武器（v6.9）：品红魔焰刃 —— 单帧甩动 + 刀柄支点 + 荧光拖尾
+# ------------------------------------------------------------
+func _check_weapon_visual() -> void:
+	ok(WeaponSprite.has_art("Melee"), "Melee 登记了持握配置")
+	ok(not WeaponSprite.has_art("Bow"), "Bow 没有持握配置（切枪即隐藏，不做割裂表现）")
+	var real := WeaponSprite.mod_texture("Melee")
+	var tex := WeaponSprite.resolve_texture("Melee")
+	note("刀贴图来源：%s" % ("真素材 res://assets/weapons/weapon_knife.png" if real != null else "程序化品红魔焰刃（WeaponArt）"))
+	ok(tex != null, "刀贴图已解析")
+	ok(real == null or tex == real, "有真素材时优先用真素材")
+	if real == null and tex != null:
+		ok(tex.get_width() == WeaponArt.canvas_size(), "程序化刀画布 = %d×%d" % [tex.get_width(), tex.get_height()])
+		var img := tex.get_image()
+		ok(img.get_pixel(int(WeaponArt.HILT.x), int(WeaponArt.HILT.y)).a > 0.0, "刀柄像素不透明")
+		ok(img.get_pixel(int(WeaponArt.TIP.x), int(WeaponArt.TIP.y)).a > 0.0, "刀尖像素不透明")
+
+	# 弧光（melee_weapon 直接读 data.icon_color）/ HUD 武器文本 / 刀身荧光 同一色
+	var knife: WeaponData = load("res://src/weapons/data/knife.tres")
+	ok(knife.icon_color.r > 0.9 and knife.icon_color.g < 0.45 and knife.icon_color.b > 0.7,
+		"knife.tres icon_color 是品红 %s（弧光/HUD/飘字一起变）" % str(knife.icon_color))
+	ok(knife.icon_color.is_equal_approx(WeaponArt.MAGENTA), "tres 品红与 WeaponArt.MAGENTA 一致")
+
+	var scene: PackedScene = load("res://scenes/units/player.tscn")
+	var p: PlayerUnit = scene.instantiate()
+	add_child(p)
+	await get_tree().process_frame
+	var wv: WeaponSprite = p.weapon_visual
+	p.set_physics_process(false)
+	ok(wv != null, "玩家身上挂了 WeaponVisual")
+	if wv == null:
+		p.queue_free()
+		return
+	ok(wv.has_visual() and wv.current_type() == "Melee", "默认武器（刀）已显形")
+	var spr := wv.sprite()
+	ok(spr.texture == tex, "Sprite2D 用了解析后的刀贴图")
+	ok(spr.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST, "刀放大过滤 = NEAREST（不糊）")
+	ok(spr.z_index > 0, "刀画在人物之上（z_index=%d）" % spr.z_index)
+
+	# 支点：offset 必须把纹理原点挪到刀柄，甩刀才是“握刀挥”
+	var expect_off: Vector2 = -(wv.hilt_uv() - Vector2(0.5, 0.5)) * Vector2(spr.texture.get_size())
+	ok(spr.offset.distance_to(expect_off) < 0.51,
+		"支点落在刀柄：offset=%s（预期 %s）" % [str(spr.offset), str(expect_off)])
+
+	# 甩刀：出手角 → 峰值 → 回弹，同时记拖尾
+	var rest := spr.rotation
+	wv.play_attack()
+	ok(wv.is_swinging(), "出手进入挥砍状态")
+	await get_tree().create_timer(0.04).timeout
+	var swung := absf(angle_difference(spr.rotation, rest))
+	ok(swung > 0.2, "0.04s 已开始甩刀（Δ=%.2f rad ≈ %.0f°）" % [swung, rad_to_deg(swung)])
+	ok(wv.trail_point_count() >= 2, "荧光拖尾已记录 %d 个点" % wv.trail_point_count())
+	await get_tree().create_timer(0.35).timeout
+	ok(not wv.is_swinging(), "甩刀 + 回弹结束（总时长 %.2fs）" % (wv.swing_time + wv.return_time))
+	ok(absf(angle_difference(spr.rotation, wv.rest_angle())) < 0.12, "收刀回到待机角（差 %.3f rad）" % absf(angle_difference(spr.rotation, wv.rest_angle())))
+	ok(wv.trail_point_count() == 0, "拖尾淡出后已清空")
+
+	# 镜像：面朝左时整把刀翻过去，刀柄仍在原点
+	p.facing_angle = PI
+	await get_tree().process_frame
+	await get_tree().process_frame
+	ok(spr.scale.x < 0.0, "面朝左时镜像（scale.x=%.2f）" % spr.scale.x)
+	p.facing_angle = 0.0
+	await get_tree().process_frame
+	await get_tree().process_frame
+	ok(spr.scale.x > 0.0, "面朝右时 scale.x 为正")
+
+	# 切枪：弓/激光没有手持表现，必须隐藏；切回来要重新显形
+	p.weapon_manager.select_weapon(1)
+	await get_tree().process_frame
+	ok(not wv.has_visual(), "切到弓 → 手持刀隐藏")
+	p.weapon_manager.select_weapon(0)
+	await get_tree().process_frame
+	ok(wv.has_visual(), "切回刀 → 重新显形")
+
+	# 整链路：真实开火（fired 信号）→ 甩刀
+	var fired := p.weapon_manager.try_attack_at(p.global_position + Vector2(40, 0))
+	ok(fired and wv.is_swinging(), "开火信号已接到甩刀（玩家 → WeaponManager → WeaponVisual）")
+	await get_tree().create_timer(0.3).timeout
+
+	p.queue_free()
+	await get_tree().process_frame
