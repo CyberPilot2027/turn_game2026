@@ -61,7 +61,10 @@ func attack(data: WeaponData, origin: Vector2, target_pos: Vector2) -> void:
 	_sync_fx(origin, aim_angle, half_arc, reach, hits, data.icon_color)
 	SfxManager.play("attack", 0.10, -10.0)
 	if not hits.is_empty():
-		CameraShake.add_trauma(0.05)
+		# v7.2：命中震屏 0.05 → 0.10（一刀 30 伤害要有重量）
+		# v7.3：真命中才有顿帧 —— 落空不顿，与"特效=判定回放"同一条原则
+		CameraShake.add_trauma(0.10)
+		HitStop.freeze()
 
 ## ★ 弧光 / 火花全部由 hits 推导 —— 有伤害必有特效，有特效必有伤害
 func _sync_fx(origin: Vector2, slash_angle: float, half_arc: float, reach: float,

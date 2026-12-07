@@ -6,7 +6,7 @@
 script = ExtResource("1_weapon")
 weapon_type = "Bow"
 display_name = "弓"
-damage = 9.0
+damage = 15.0
 attack_interval = 0.4
 range_length = 220.0
 range_arc_deg = 12.0

@@ -118,7 +118,9 @@ func _auto_fire_tick() -> void:
 		return
 	var to: Vector2 = t.global_position - player.global_position
 	# 把目标半径算进来：近战看起来贴脸时不会因为中心点超出射程而空挥
-	var reach: float = current_range() + t.body_radius * 0.8
+	# v7.2：去掉 0.8 折扣 —— 自动战斗的"能打"必须和 melee_weapon 的真实判定一致
+	# （判定是 reach + body_radius，这里少算 20% 就会出现"进了圈却不开火"）
+	var reach: float = current_range() + t.body_radius
 	if to.length() > reach:
 		return
 	try_attack_at(t.global_position)

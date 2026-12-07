@@ -79,6 +79,16 @@ var lifesteal: float = 0.0
 var armor: float = 0.0
 var regen: float = 0.0
 
+## v7.4 减速：1.0 = 正常，0.45 = 只剩 45% 速度（腐泥巨怪的泥沼）
+## 只改 steering.max_speed，玩家与敌人的移动都走同一个上限，不必各自实现
+var slow_mult: float = 1.0
+var _slow_left: float = 0.0
+
+## v7.2 后坐力（弓射击时把玩家往后推）：逐帧衰减的一次性速度增量（px/s）
+var recoil: Vector2 = Vector2.ZERO
+## 后坐力衰减速度（px/s²）：26px/s 推力在 0.08s 内归零
+const RECOIL_DECAY := 325.0
+
 var _scan_accum: float = 0.0
 var _regen_accum: float = 0.0
 
@@ -124,6 +134,16 @@ func _unit_tick(delta: float) -> void:
 		if _regen_accum >= 1.0:
 			heal(int(_regen_accum))
 			_regen_accum = 0.0
+	# v7.4 减速倒计时：归零后恢复原始速度上限
+	if _slow_left > 0.0:
+		_slow_left = maxf(0.0, _slow_left - delta)
+		if _slow_left <= 0.0:
+			slow_mult = 1.0
+			_apply_speed_cap()
+	# v7.2 后坐力线性衰减（推力 26 → 0.08s 归零）
+	if recoil != Vector2.ZERO:
+		recoil = recoil.move_toward(Vector2.ZERO, RECOIL_DECAY * delta)
+
 	if shape_cast:
 		shape_cast.rotation = facing_angle
 	_scan_accum += delta
@@ -138,6 +158,31 @@ func _sync_pixel_visual() -> void:
 		return
 	pixel_visual.sync_scale(body_radius)
 	pixel_visual.set_facing(Vector2.RIGHT.rotated(facing_angle))
+
+# ============================================================
+# 减速 / 后坐力（v7.2 / v7.4）
+# ============================================================
+## 施加减速：mult 越小越慢（0.45 = 45%），duration 秒后自动恢复。
+## 多次命中取"更慢的那个 + 更长的那个时长"，不叠加成 0（防冻结）
+func apply_slow(mult: float, duration: float) -> void:
+	if not alive or duration <= 0.0:
+		return
+	slow_mult = minf(slow_mult, clampf(mult, 0.1, 1.0))
+	_slow_left = maxf(_slow_left, duration)
+	_apply_speed_cap()
+
+## 速度上限 = move_speed × 当前减速系数。玩家与敌人的移动都走 steering.max_speed，
+## 因此一处生效、两边通用（没有 steering 的单位退化成直接读 move_speed）
+func _apply_speed_cap() -> void:
+	if steering:
+		steering.max_speed = move_speed * slow_mult
+
+## 后坐：一次性把单位往 dir 方向推一把（弓射击的"手感"来源）
+## 注意不能直接改 velocity —— 下一帧会被 steering.update_velocity() 覆盖掉
+func add_recoil(dir: Vector2, force: float) -> void:
+	if force <= 0.0 or dir.length() < 0.001:
+		return
+	recoil += dir.normalized() * force
 
 ## 形状按 body_radius 实例化，避免同场景多实例共享同一个 shape 资源
 func _setup_shapes() -> void:
@@ -396,8 +441,7 @@ func take_damage(amount: int, is_crit: bool = false) -> void:
 func _enrage() -> void:
 	enraged = true
 	move_speed *= 1.5
-	if steering:
-		steering.max_speed = move_speed
+	_apply_speed_cap()
 	attack_rate_mult *= 1.35
 	body_color = Color(1.0, 0.30, 0.24)
 	aura_color = Color(1.0, 0.16, 0.12, 0.95)

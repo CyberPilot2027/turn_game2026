@@ -102,7 +102,8 @@ func _physics_process(delta: float) -> void:
 			facing_angle = to_mouse.angle()
 
 	# 期望速度 + 分离 + 避障，交给 Steering 平滑
-	var desired := dir.limit_length(1.0) * move_speed
+	# v7.2：+ recoil（弓的后坐推力，按真实时间衰减）；× slow_mult（腐泥泥沼之类）
+	var desired := dir.limit_length(1.0) * (move_speed * slow_mult) + recoil
 	if steering:
 		var sep := steering.separation(global_position, peers) * 0.7
 		var avoid := Vector2.ZERO
@@ -156,8 +157,7 @@ func apply_upgrade(stat: String, value: float) -> void:
 			_update_hp_bar()
 		"move_speed":
 			move_speed += value
-			if steering:
-				steering.max_speed = move_speed
+			_apply_speed_cap()
 		"crit":
 			crit_chance = minf(0.75, crit_chance + value)
 		"lifesteal":
