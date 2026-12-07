@@ -1,5 +1,6 @@
 ﻿extends Node
-## 像素立绘自检（v6.0）：程序化贴图 / 数据映射 / 注入链路 / 玩家立绘 / 死亡分裂
+## 像素立绘自检（v6.0 起；v7.6 补「武器三件套 + 竞技场地砖」）：
+##   程序化贴图 / 地砖 / 背景接线 / 数据映射 / 注入链路 / 玩家立绘 / 手持武器 / 死亡分裂
 ## 运行：godot --headless --path . res://tests/pixel_art_test.tscn
 ## 退出码：0 = 全部通过，1 = 有断言失败
 ## 日志：user://pixel_art_test_log.txt（headless 下 stdout 是块缓冲，直接 print 看不到）
@@ -25,6 +26,9 @@ func _ready() -> void:
 	_log = FileAccess.open(LOG_PATH, FileAccess.WRITE)
 	note("=== pixel art test start ===")
 	_check_procedural()
+	_check_arena_art()
+	await _check_background_wiring()
+
 	_check_data_mapping()
 	await _check_binding()
 	await _check_player()
@@ -289,12 +293,14 @@ func _check_split() -> void:
 # 6. 手持武器（v6.9）：品红魔焰刃 —— 单帧甩动 + 刀柄支点 + 荧光拖尾
 # ------------------------------------------------------------
 func _check_weapon_visual() -> void:
-	ok(WeaponSprite.has_art("Melee"), "Melee 登记了持握配置")
-	ok(not WeaponSprite.has_art("Bow"), "Bow 没有持握配置（切枪即隐藏，不做割裂表现）")
+	# 三把武器都要有持握配置 + 贴图（v7.6：弓 / 激光不再"切枪即隐藏"）
+	for t in ["Melee", "Bow", "Laser"]:
+		ok(WeaponSprite.has_art(t), "%s 登记了持握配置" % t)
+		ok(WeaponSprite.resolve_texture(t) != null, "%s 贴图已解析" % t)
+	note("刀贴图来源：%s" % ("真素材 res://assets/weapons/weapon_knife.png" if WeaponSprite.mod_texture("Melee") != null else "程序化品红魔焰刃（WeaponArt）"))
+
 	var real := WeaponSprite.mod_texture("Melee")
 	var tex := WeaponSprite.resolve_texture("Melee")
-	note("刀贴图来源：%s" % ("真素材 res://assets/weapons/weapon_knife.png" if real != null else "程序化品红魔焰刃（WeaponArt）"))
-	ok(tex != null, "刀贴图已解析")
 	ok(real == null or tex == real, "有真素材时优先用真素材")
 	if real == null and tex != null:
 		ok(tex.get_width() == WeaponArt.canvas_size(), "程序化刀画布 = %d×%d" % [tex.get_width(), tex.get_height()])
@@ -302,11 +308,19 @@ func _check_weapon_visual() -> void:
 		ok(img.get_pixel(int(WeaponArt.HILT.x), int(WeaponArt.HILT.y)).a > 0.0, "刀柄像素不透明")
 		ok(img.get_pixel(int(WeaponArt.TIP.x), int(WeaponArt.TIP.y)).a > 0.0, "刀尖像素不透明")
 
-	# 弧光（melee_weapon 直接读 data.icon_color）/ HUD 武器文本 / 刀身荧光 同一色
+	# 弓 / 激光：画布、握把支点、枪口像素（闪光落点）都必须有像素
+	_check_weapon_art("Bow", WeaponArt.ART_BOW, WeaponArt.BOW_GRIP, WeaponArt.BOW_MUZZLE, WeaponArt.BOW_CANVAS)
+	_check_weapon_art("Laser", WeaponArt.ART_LASER, WeaponArt.LASER_GRIP, WeaponArt.LASER_MUZZLE, WeaponArt.LASER_CANVAS)
+
+	# 弧光 / HUD 文本 / 枪口闪光 同一色系
 	var knife: WeaponData = load("res://src/weapons/data/knife.tres")
 	ok(knife.icon_color.r > 0.9 and knife.icon_color.g < 0.45 and knife.icon_color.b > 0.7,
 		"knife.tres icon_color 是品红 %s（弧光/HUD/飘字一起变）" % str(knife.icon_color))
 	ok(knife.icon_color.is_equal_approx(WeaponArt.MAGENTA), "tres 品红与 WeaponArt.MAGENTA 一致")
+	var bow_data: WeaponData = load("res://src/weapons/data/bow.tres")
+	ok(bow_data.icon_color.is_equal_approx(WeaponArt.BOW_ACCENT), "bow.tres icon_color = 弓身金饰色")
+	var laser_data: WeaponData = load("res://src/weapons/data/laser.tres")
+	ok(laser_data.icon_color.is_equal_approx(WeaponArt.LASER_CYAN), "laser.tres icon_color = 枪身青色")
 
 	var scene: PackedScene = load("res://scenes/units/player.tscn")
 	var p: PlayerUnit = scene.instantiate()
@@ -319,6 +333,7 @@ func _check_weapon_visual() -> void:
 		p.queue_free()
 		return
 	ok(wv.has_visual() and wv.current_type() == "Melee", "默认武器（刀）已显形")
+	ok(wv.trail_enabled(), "刀记荧光拖尾（弓/激光关掉，免得和箭/光束重复）")
 	var spr := wv.sprite()
 	ok(spr.texture == tex, "Sprite2D 用了解析后的刀贴图")
 	ok(spr.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST, "刀放大过滤 = NEAREST（不糊）")
@@ -339,10 +354,10 @@ func _check_weapon_visual() -> void:
 	ok(wv.trail_point_count() >= 2, "荧光拖尾已记录 %d 个点" % wv.trail_point_count())
 	await get_tree().create_timer(0.35).timeout
 	ok(not wv.is_swinging(), "甩刀 + 回弹结束（总时长 %.2fs）" % (wv.swing_time + wv.return_time))
-	ok(absf(angle_difference(spr.rotation, wv.rest_angle())) < 0.12, "收刀回到待机角（差 %.3f rad）" % absf(angle_difference(spr.rotation, wv.rest_angle())))
+	ok(absf(angle_difference(spr.rotation, wv.rest_angle())) < 0.12, "收刀回到待机角")
 	ok(wv.trail_point_count() == 0, "拖尾淡出后已清空")
 
-	# 镜像：面朝左时整把刀翻过去，刀柄仍在原点
+	# 镜像：面朝左时整把武器翻过去，握把仍在原点
 	p.facing_angle = PI
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -352,18 +367,86 @@ func _check_weapon_visual() -> void:
 	await get_tree().process_frame
 	ok(spr.scale.x > 0.0, "面朝右时 scale.x 为正")
 
-	# 切枪：弓/激光没有手持表现，必须隐藏；切回来要重新显形
-	p.weapon_manager.select_weapon(1)
-	await get_tree().process_frame
-	ok(not wv.has_visual(), "切到弓 → 手持刀隐藏")
+	# 切枪（v7.6）：弓 / 激光也显形 —— 换的是"手里的模型"，不是把武器藏起来
+	for item in [[1, "Bow", WeaponArt.ART_BOW], [2, "Laser", WeaponArt.ART_LASER], [0, "Melee", WeaponArt.ART_KNIFE]]:
+		p.weapon_manager.select_weapon(int(item[0]))
+		await get_tree().process_frame
+		ok(wv.has_visual(), "切到 %s → 手持模型显形" % item[1])
+		ok(wv.current_type() == String(item[1]), "当前武器 = %s" % item[1])
+		if WeaponSprite.mod_texture(String(item[1])) == null:
+			ok(spr.texture == WeaponArt.texture(String(item[2])), "%s 用程序化贴图 %s" % [item[1], item[2]])
+		ok(wv.trail_enabled() == (String(item[1]) == "Melee"), "%s 的拖尾开关正确" % item[1])
+
+	# 枪口闪光：三把都有一瞬，且落在枪口 / 箭台（有像素的地方）
+	for item in [[1, "弓"], [2, "激光"], [0, "刀"]]:
+		p.weapon_manager.select_weapon(int(item[0]))
+		await get_tree().process_frame
+		var muzzle: Vector2 = wv.muzzle_position()
+		wv.play_attack()
+		ok(wv.flash_visible(), "%s 出手有枪口闪光" % item[1])
+		ok(wv.flash_position().distance_to(muzzle) < 2.0,
+			"%s 闪光落在枪口（差 %.2f px）" % [item[1], wv.flash_position().distance_to(muzzle)])
+		await get_tree().create_timer(wv.flash_time + 0.06).timeout
+		ok(not wv.flash_visible(), "%s 闪光 %.2fs 后自动收起" % [item[1], wv.flash_time])
+
+	# 整链路：真实开火（fired 信号）→ 甩动 / 后坐
 	p.weapon_manager.select_weapon(0)
 	await get_tree().process_frame
-	ok(wv.has_visual(), "切回刀 → 重新显形")
-
-	# 整链路：真实开火（fired 信号）→ 甩刀
 	var fired := p.weapon_manager.try_attack_at(p.global_position + Vector2(40, 0))
-	ok(fired and wv.is_swinging(), "开火信号已接到甩刀（玩家 → WeaponManager → WeaponVisual）")
+	ok(fired and wv.is_swinging(), "开火信号已接到手持表现（玩家 → WeaponManager → WeaponVisual）")
 	await get_tree().create_timer(0.3).timeout
 
 	p.queue_free()
 	await get_tree().process_frame
+# ------------------------------------------------------------
+# 7. 武器贴图（v7.6：刀 / 弓 / 激光三件套）
+# ------------------------------------------------------------
+## 单把武器的美术硬指标：画布 / 握把像素 / 枪口像素 / 不透明覆盖率 / 静态缓存
+func _check_weapon_art(type: String, art_id: String, pivot: Vector2, muzzle: Vector2, canvas: Vector2i) -> void:
+	if WeaponSprite.mod_texture(type) != null:
+		note("%s 用真素材，跳过程序化断言" % type)
+		return
+	var tex := WeaponArt.texture(art_id)
+	ok(tex != null, "%s 程序化贴图已生成（%s）" % [type, art_id])
+	if tex == null:
+		return
+	ok(tex.get_width() == canvas.x and tex.get_height() == canvas.y,
+		"%s 画布 = %d×%d" % [type, tex.get_width(), tex.get_height()])
+	var img := tex.get_image()
+	ok(img.get_pixel(int(pivot.x), int(pivot.y)).a > 0.0, "%s 握把像素不透明（支点不悬空）" % type)
+	ok(img.get_pixel(int(muzzle.x), int(muzzle.y)).a > 0.0, "%s 枪口像素不透明（闪光有落点）" % type)
+	var n := _opaque(tex)
+	ok(n >= MIN_OPAQUE, "%s 不透明像素 = %d（阈值 %d）" % [type, n, MIN_OPAQUE])
+	ok(WeaponArt.texture(art_id) == tex, "%s 命中静态缓存（同实例）" % type)
+
+# ------------------------------------------------------------
+# 8. 竞技场地砖（ArenaArt）+ main.tscn 的背景接线
+# ------------------------------------------------------------
+func _check_arena_art() -> void:
+	var tex := ArenaArt.tile()
+	ok(tex != null, "程序化地砖已生成（ArenaArt）")
+	if tex == null:
+		return
+	ok(tex.get_width() == ArenaArt.tile_size() and tex.get_height() == ArenaArt.tile_size(),
+		"地砖画布 = %d×%d" % [tex.get_width(), tex.get_height()])
+	ok(_opaque(tex) == ArenaArt.tile_size() * ArenaArt.tile_size(), "地砖整块不透明（平铺不留洞）")
+	ok(ArenaArt.tile() == tex, "地砖命中静态缓存（同实例）")
+
+## 端到端：main.tscn 起来后真的有一张平铺背景（v7.5 钩子 + v7.6 兜底）
+func _check_background_wiring() -> void:
+	var m: Node = (load(MAIN_SCENE) as PackedScene).instantiate()
+	add_child(m)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var bg := m.get_node_or_null("Background") as Sprite2D
+	ok(bg != null, "main.tscn 挂了 Background 精灵（地面不再是一块纯色矩形）")
+	if bg != null:
+		ok(bg.texture_repeat == CanvasItem.TEXTURE_REPEAT_ENABLED, "背景开启重绘平铺（不是拉伸糊成一片）")
+		ok(bg.region_enabled and bg.region_rect.size.length() > 100.0,
+			"背景区域覆盖整个竞技场（%s）" % str(bg.region_rect.size))
+		ok(bg.z_index < 0, "背景压在角色下面（z_index=%d）" % bg.z_index)
+		note("地面来源：%s" % ("真素材 res://assets/pixel_mod/world/background.png" if bool(m.get("_bg_from_mod"))
+			else "程序化 ArenaArt 地砖（%d×%d，导出后同一张 PNG）" % [ArenaArt.tile_size(), ArenaArt.tile_size()]))
+	m.queue_free()
+	await get_tree().process_frame
+

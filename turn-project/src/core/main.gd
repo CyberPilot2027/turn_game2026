@@ -151,8 +151,10 @@ var wave_kind: String = "Normal"
 var pending_spawns: int = 0
 var wave_running: bool = false
 var run_over: bool = false
-## v7.5：是否已经用真背景贴图（决定 _draw 还画不画程序化地砖 + 网格）
+## v7.5：是否已经用背景贴图（决定 _draw 还画不画程序化地砖 + 网格）
 var _has_bg_texture: bool = false
+## v7.6：地面是美术真素材（true）还是 ArenaArt 程序化地砖（false）——调试/测试用
+var _bg_from_mod: bool = false
 
 func _ready() -> void:
 	randomize()
@@ -177,13 +179,19 @@ func _ready() -> void:
 # ============================================================
 # 场景构建
 # ============================================================
-## v7.5 背景贴图钩子：res://assets/pixel_mod/world/background.png 存在就用它平铺，
-## 没有就继续用程序化地砖 + 网格。美术把图丢进目录即可，不改一行代码。
+## v7.5 背景贴图钩子 + v7.6 程序化地砖兜底：
+## res://assets/pixel_mod/world/background.png 存在就用真素材，没有就用 ArenaArt
+## 生成的 64×64 无缝地砖。两条路都走同一条"平铺 Sprite2D"，所以：
+##   - 美术把图丢进目录 → 立刻换地面，不改一行代码
+##   - 仓库里没有 PNG 时也不会退化成一块纯色矩形（v7.5 的缺口）
 ## 贴图按重绘平铺（TEXTURE_REPEAT）而不是拉伸：32×32 的地砖拉成 2200px 会糊成一片
 func _setup_background() -> void:
 	var tex: Texture2D = GameData.load_sprite("world/background.png")
+	_bg_from_mod = tex != null
 	if tex == null:
-		return
+		tex = ArenaArt.tile()
+	if tex == null:
+		return  # 连程序化地砖都拿不到：保留 _draw() 里那套纯色地面 + 网格
 	var sprite := Sprite2D.new()
 	sprite.name = "Background"
 	sprite.texture = tex

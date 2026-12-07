@@ -1,4 +1,4 @@
-# Rogue Incremental Demo（肉鸽增量战斗原型 v7.5）
+# Rogue Incremental Demo（肉鸽增量战斗原型 v7.6）
 
 Godot 4.x + GDScript 实现的**肉鸽（roguelike）× 增量（incremental）**战斗原型：
 波次战斗 + 局内/局外双层成长 + Steering 高级移动 + 分层状态机 + 暂停/结算流程 +
@@ -121,7 +121,7 @@ powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode export  # 导
   - `5 / 10 / 15` → **章鱼喵**（近战 120° 横扫）
   - `20 / 25 / 30 / 35` → **深渊督军**（7 发扇形齐射 + 单发追踪弹）
   - `≥ 40`（`NEW_BOSS_START_WAVE`）→ `(w - 40) / boss_every` 取模 `NEW_BOSS_CHAIN`：
-    `40 瘟疫骷髅 → 45 百目魔掌 → 50 腐泥巨怪 → 55 暴走脑髓 → 60 瘟疫骷髅 …`（四只循环，数值继续按曲线长）
+	`40 瘟疫骷髅 → 45 百目魔掌 → 50 腐泥巨怪 → 55 暴走脑髓 → 60 瘟疫骷髅 …`（四只循环，数值继续按曲线长）
 - 文档里的 38/43/48/53 已对齐到本工程的 `boss_every = 5` → **40/45/50/55**
 - **血量照曲线、不照文档**：`EnemyScaler` 是二次曲线（`1 + 0.2w + 0.015w²`，40 波 ×33、55 波 ×57），
   文档的 560/620/900/480 直接用会变成 18k+ 的墙；JSON 里给 310/340/500/265 的基数，成长交给曲线
@@ -301,14 +301,17 @@ export_presets.cfg        Windows Desktop 导出预设（单文件 + 内嵌 pck�
 - 想看图不用开游戏：`-Mode preview` 会把全套立绘导出成 4× 放大的 png，
   `build/pixel_art_preview/_sheet.png` 是一张两行拼图（上排待机 / 下排攻击）
 
-### 手持武器（v6.9：品红魔焰刃）
+### 手持武器（v6.9 魔焰刃 → v7.6 补齐弓 / 激光）
 | 件 | 文件 | 说明 |
 |---|---|---|
 | 程序化刀 | `src/weapons/weapon_art.gd` | 32×32 品红焰刃：刃身按“到中轴的距离”着色（外深紫 → 品红 → 白炽），锯齿焰边 + 金护手 + 深紫柄。静态缓存；`hilt_uv()/tip_uv()` 给出刀柄/刀尖在贴图里的位置 |
-| 持握表现 | `src/weapons/weapon_sprite.gd` | `Node2D` 挂玩家下：**单帧**不切帧，靠 `rotation` tween（0.08s 甩出 / 0.10s 回弹）+ **刀柄支点** + **品红拖尾**读出挥砍 |
+| 程序化弓 | `src/weapons/weapon_art.gd` | 24×36 紫杉长弓：二次贝塞尔画上下弓臂（中段鼓向 +X、握把处最厚）+ 弯弓弦 + 皮革握把 + 金弓梢 / 箭台；`BOW_GRIP` / `BOW_MUZZLE` 给出支点与箭台 UV |
+| 程序化激光 | `src/weapons/weapon_art.gd` | 32×20 能量枪：机匣 + 枪管 + 青色能量管 + 枪口环 + 散热鳍 + 能量电池 + 扳机护圈；`LASER_GRIP` / `LASER_MUZZLE` 同上 |
+| 持握表现 | `src/weapons/weapon_sprite.gd` | `Node2D` 挂玩家下：**单帧**不切帧，靠 `rotation` tween（0.08s 甩出 / 0.10s 回弹）+ **刀柄支点** + **品红拖尾**读出挥砍；弓 / 激光横放，靠 **后坐角 + 枪口闪光** 读出出手（拖尾关掉，免得和箭 / 光束重复） |
 | 真素材 | `assets/weapons/weapon_knife.png` | 存在即优先使用（其次 `assets/pixel_mod/weapons/weapon_knife.png`），缺失回落程序化刀 |
+| 真素材（弓 / 激光） | `assets/pixel_mod/weapons/weapon_bow.png` / `weapon_laser.png` | v7.6：可选，存在即优先（其次 `assets/weapons/`），缺失回落程序化弓 / 激光；换图后要补 `pivot_uv` / `muzzle_uv` |
 | 预处理 | `tools/white_bg_to_alpha.gd` | 白底 → 透明：四边洪水填充（刀身内部高光不会被抠）+ 去白边 + 裁到内容边界，并打印 `hilt_uv/tip_uv` 参考值 |
-| 接入 | `src/units/player_unit.gd` | `weapon_changed → set_weapon()`（弓/激光没有手持配置即隐藏）、`fired → play_attack()`；`_ready` 里主动同步一次（`WeaponManager` 在子节点 `_ready` 时已经发过信号了） |
+| 接入 | `src/units/player_unit.gd` | `weapon_changed → set_weapon()`（刀 / 弓 / 激光三把都有持握配置，切哪把显哪把；未知武器隐藏）、`fired → play_attack()`；`_ready` 里主动同步一次（`WeaponManager` 在子节点 `_ready` 时已经发过信号了） |
 
 换图时最容易踩的三个坑：
 
@@ -316,6 +319,17 @@ export_presets.cfg        Windows Desktop 导出预设（单文件 + 内嵌 pck�
   换图后就会变成“以图心转圈”的飞刀
 - **朝左用负 `scale.x` 镜像**（不是 `flip_h`）：`offset` 跟着一起镜像，刀柄仍在原点，左右共用同一套角度
 - **对齐角 `align_deg = 46°`**：美术里刀尖相对刀柄朝右上 −46°，要指向“面向”就得 +46°；镜像后同样成立
+
+每把武器一套 `CFG`（`weapon_sprite.gd`）：`align_deg / rest_deg / swing_deg` 管“怎么动”，
+`pixel_scale / world_length` 管“多大”，`trail / flash` 管“出手反馈的颜色”：
+
+| 武器 | 程序化 id | 朝向 | 出手动作 | 缩放 | 拖尾 | 枪口闪光 |
+|---|---|---|---|---|---|---|
+| 刀 `Melee` | `magenta_flame_knife` | `align_deg = 46`（斜画） | 前甩 +75° | `world_length = 40` 反算 | 有 | 品红 `(0.95, 0.55, 0.92)` |
+| 弓 `Bow` | `yew_longbow` | `align_deg = 0`（横放） | 后坐 −18° | `pixel_scale = 0.86` | 无 | 箭台金 `(1, 0.84, 0.52)` |
+| 激光 `Laser` | `arc_laser` | `align_deg = 0`（横放） | 后坐 −10° | `pixel_scale = 0.82` | 无 | 枪口青 `(0.55, 0.96, 1)` |
+
+> 枪口闪光是一个独立 `Sprite2D`（`z_index = 6`）：画在 `WeaponSprite` 自己身上会被武器贴图（`z = 4`）盖住。
 
 换成真素材（白底大图）：
 
@@ -393,17 +407,19 @@ powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode knife `
 5. 火花按受害者逐个生成，位置 = 本体中心；真命中才顿帧 0.02s + 震屏 0.05
    （激光单发只有 5 点伤害，反馈要比刀轻，否则 0.22s 连发会被顿帧拖成"卡顿"）
 
-### 背景 / 商人贴图钩子（v7.5）
+### 背景 / 商人贴图钩子（v7.5；v7.6 地砖补程序化兜底）
 
 两个**场景级**美术钩子，都是"有 PNG 就用、没有就程序化"，不改一行代码：
 
 | 贴图 | 落地逻辑 | 没有贴图时 |
 |---|---|---|
-| `assets/pixel_mod/world/background.png` | `main.gd::_setup_background()` 建 `Sprite2D`，`region_rect = arena_size` + `TEXTURE_REPEAT_ENABLED` **平铺**（不是拉伸），`z_index = -10`；`_draw()` 不再画地砖与网格，只保留 3px 竞技场边框 | 程序化地砖 + 160px 网格 |
+| `assets/pixel_mod/world/background.png` | `main.gd::_setup_background()` 建 `Sprite2D`，`region_rect = arena_size` + `TEXTURE_REPEAT_ENABLED` **平铺**（不是拉伸），`z_index = -10`；`_draw()` 不再画地砖与网格，只保留 3px 竞技场边框 | 程序化 `src/world/arena_art.gd::ArenaArt` 的 64×64 无缝地砖（固定种子 `20260708`，运行时不落盘）+ 160px 网格 |
 | `assets/pixel_mod/world/merchant.png` | `merchant.gd::_setup_art()` 在摊位底座上立一张贴图（底边对齐底座 `y=26`、水平居中、`NEAREST`），并跳过斗篷/尖帽/眼睛；光圈、底座、金币光点仍程序化 | 程序化斗篷 + 尖帽商人 |
 
 > 为什么背景要平铺而不是缩放：32×32 的地砖拉成 2200px 会糊成一整块色斑；
 > 为什么商人只换人、不换光圈：光圈是"可以按 E"的玩法提示，不能被贴图顶掉。
+> 地砖同一张图两条路：`-Mode preview` 会把程序化那张砖**落到** `assets/pixel_mod/world/background.png`
+> （已存在就不覆盖），之后游戏走真素材通道 —— 玩家改图不用碰代码。
 
 ## 5. 测试
 
@@ -499,15 +515,17 @@ powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode pixel
 # 等价于：godot --headless --path . res://tests/pixel_art_test.tscn
 ```
 
-约 2 秒跑完，退出码 0 即通过；日志在 `user://pixel_art_test_log.txt`。分五段：
+约 2 秒跑完，退出码 0 即通过；日志在 `user://pixel_art_test_log.txt`。分八段：
 
 | 段 | 校验内容 |
 |---|---|
 | 1. 程序化贴图 | **17 个 art id** 全部可生成、画布尺寸对（32×32，`mecha_twin`/`filth_golem` 48×48，`plague_skull`/`eye_palm` 40×40，`raging_brain` 36×36）、不透明像素 ≥ 80（防止画空）、攻击帧与待机帧**逐像素不同**、同 id 二次访问命中静态缓存（同一实例）、未知 id 返回 `null` |
 | 2. 数据映射 | `GameData.enemy_art()` 内置映射、`sprite_for()` 取到对应贴图、`sprite_height()` 原始像素高、`clear_sprite_cache()` 后仍能重新解析 |
 | 3. 外观绑定 | 实例化 `enemy.tscn` + 注入像素字段 → `Sprite2D.texture` 正确、`TEXTURE_FILTER_NEAREST`、`scale` 与 `pixel_art_scale` 一致、精灵底边对齐脚下、`flip_h` 随朝向、攻击帧到点自动回落待机、受击闪白、狂暴染红、精英血条位置随立绘高度上移；**反向用例**：不注入时回落到几何外观且 `has_pixel_sprite() == false` |
-| 4. 玩家 / 分裂 | 玩家用 `hero` 立绘（≠ 蓝甲兵）、`PlayerUnit` 已挂像素精灵；刷 `green_splitter` → 打死 → **先**分裂出 2 只 `zombie_spawn`（HP = 父 HP × `split_hp_scale`、金币压到 1、不会再分裂、血条 `max` 与血量一致、子代同样带立绘）**再**判清波 |
-| 5. 手持武器（v6.9） | 贴图解析（真素材优先 → 程序化刀兜底）、32×32 画布、刀柄/刀尖像素不透明、`knife.tres` 品红与 `WeaponArt.MAGENTA` 一致；玩家挂了 `WeaponVisual`、默认武器显形、`TEXTURE_FILTER_NEAREST`、`z_index=4`、**支点 = 刀柄**（`offset` 对齐 `-(hilt_uv-0.5)×尺寸`）、出手 0.04s 内 Δ>0.2rad、拖尾 ≥2 点、0.18s 后回弹到待机角并清空拖尾、朝左负 `scale.x` 镜像、切弓隐藏 / 切回显形、真实 `try_attack_at()` 触发甩刀 |
+| 4. 玩家 / 5. 分裂 | 玩家用 `hero` 立绘（≠ 蓝甲兵）、`PlayerUnit` 已挂像素精灵；刷 `green_splitter` → 打死 → **先**分裂出 2 只 `zombie_spawn`（HP = 父 HP × `split_hp_scale`、金币压到 1、不会再分裂、血条 `max` 与血量一致、子代同样带立绘）**再**判清波 |
+| 6. 手持武器（v6.9 / v7.6） | 三把武器都有持握配置与可解析贴图；`TEXTURE_FILTER_NEAREST`、`z_index=4`、**支点 = 握把**（`offset` 对齐 `-(pivot_uv-0.5)×尺寸`）、出手 0.04s 内 Δ>0.2rad、0.18s 后回弹待机角；**弓 / 激光**出手有枪口闪光、闪光中心与 `muzzle_position()` 重合（差 0px）、0.14s 后自动收起、拖尾开关为 `false`（刀为 `true` 并记 ≥2 点）；朝左负 `scale.x` 镜像；切刀 → 弓 → 激光逐把显形、真实 `try_attack_at()` 能打到桩 |
+| 7. 武器程序化贴图（v7.6） | 弓 `24×36` / 激光 `32×20` 画布、握把与枪口像素**不透明**（支点不悬空、闪光有落点）、不透明像素 ≥ 80、同 id 二次访问命中静态缓存；`bow.tres` / `laser.tres` 的 `icon_color` 与美术主色一致（弓身金 / 枪身青） |
+| 8. 竞技场地砖（v7.6） | `ArenaArt.tile()` 能出 64×64 无缝砖、整块不透明（平铺不留洞）、命中静态缓存；`main.tscn` 里 Background 精灵存在、`TEXTURE_REPEAT_ENABLED`（不是拉伸）、`region_rect` 覆盖整个竞技场、`z_index=-10`；日志打印「地面来源：真素材 / 程序化」 |
 
 > 分裂必须先于 `_check_wave_clear`：否则场面已"清空"，子代成了永远打不完的孤儿。
 > 这条顺序在 `main.gd::_on_enemy_died` 里，测试第 4 段就是它的回归护栏。
@@ -521,6 +539,8 @@ powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode pixel
 | 武器数值 | `src/weapons/data/knife.tres` / `bow.tres` / `laser.tres`（伤害 / 射程 / 间隔 / 连发 / 颜色） |
 | 武器伤害成长 | `player_unit.gd::BASE_DAMAGE` 与 `weapon_damage_bonus`（升级/局外攻击力自动叠加） |
 | 武器实际攻速 | `weapon_manager.gd::current_interval()`（下限 `0.06s`，攻速倍率下限 `0.25`） |
+| 手持武器大小 / 持握位置 | `weapon_sprite.gd::CFG[<类型>]` 的 `pixel_scale`（刀用 `world_length` 反算）、`hand_right / hand_left` |
+| 出手反馈（甩幅 / 后坐 / 闪光） | 同表 `swing_deg`（刀 +75°、弓 −18°、激光 −10°）、`flash`（颜色）、`muzzle_flash_size`（默认 16px）、`flash_time`（0.14s） |
 | 自动索敌宽容度 | `weapon_manager.gd::_auto_fire_tick()` 的 `current_range() + t.body_radius`（v7.2 去掉了 0.8 折扣：自动战斗的"能打"必须和刀的真实判定一致） |
 | 弓的软锁 / 后坐 / 箭速 | `bow_weapon.gd::AIM_ASSIST_DEG`（±8°）/ `RECOIL_PUSH`（26）/ `ARROW_SPEED`（775） |
 | 箭矢命中框 | `arrow.gd::HITBOX_MULT`（1.5；改的是 `duplicate()` 出来的副本，不动共享 sub-resource） |
@@ -537,6 +557,7 @@ powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode pixel
 | 商人货池 | `data/upgrades.json`（`rarity` / `cost` / `min_wave` / `weight`） |
 | 商人货位 / 刷新涨 / 稀有度权重 | `scenes/ui/shop_ui.tscn` 里 Card1~3 数量、`shop_manager.gd::REFRESH_BASE_COST`、`game_data.gd::RARITY_WEIGHT` |
 | 商人位置 / 交互半径 | `scenes/main.tscn` 的 `Merchant.position`、`src/world/merchant.gd::interact_range` |
+| 竞技场地砖（种子 / 砖块 / 色阶） | `src/world/arena_art.gd::SEED`（固定 → 每次启动同一张）、`BRICK_W / BRICK_H / TILE`、`BASE / BRICK_A / BRICK_B`、`MOSS` |
 | 经济 | `game_manager.gd::finish_run`（灵魂公式）、`shop_manager.gd::get_refresh_cost`（刷新涨价）、`main.gd::_check_wave_clear`（波次奖励） |
 | 竞技场 | `main.gd::arena_size` / `obstacle_count` |
 | 音效 | `sfx_manager.gd::_tone(f0, f1, duration, amp, wave_type)` |
