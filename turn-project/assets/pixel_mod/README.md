@@ -1,4 +1,4 @@
-# 像素素材替换目录（v6.0 → v7.6）
+# 像素素材替换目录（v6.0 → v7.7）
 
 游戏默认用**程序化生成的像素立绘**（`src/units/pixel_art.gd`，运行时画进 `ImageTexture`，
 不落盘、不需要导入）。把真素材 PNG 按下面的命名丢进本目录，就会**自动优先使用真素材**，
@@ -13,6 +13,7 @@ assets/pixel_mod/
   player/    hero.png       + hero_attack.png         # 玩家
   weapons/   weapon_knife.png / weapon_bow.png / weapon_laser.png   # 手持武器（单帧，无 _attack）
   world/     background.png  + merchant.png           # 场景（v7.5，见下）
+  items/     boots.png / bolt.png / swords.png / heart.png / big_heart.png   # 限时道具（v7.7）
 ```
 
 - `world/` 是 v7.5 新增的两个**场景级**钩子（都不是单位立绘，不走 `_attack` 那一套）：
@@ -26,6 +27,12 @@ assets/pixel_mod/
     立起一张贴图（底边对齐底座 y=26、水平居中），并跳过程序化画的斗篷/尖帽；
     交互光圈、底座、环绕金币光点仍然程序化（那些是玩法提示，不能被贴图顶掉）。
     建议 ≤ 48×64、透明背景、朝右。
+
+- `items/` 是 v7.7 新增：5 个限时道具图标，文件名 = `data/pickups.json` 里的 `id`。
+  `TimedPickup` 先 `GameData.load_sprite("items/<id>.png")`，缺失才回落
+  `src/items/pickup_art.gd` 的程序化 32×32 图标。建议 32×32、透明背景；
+  道具本体只有一张图，闪烁/收缩/染色都由代码做，不需要额外帧。
+  重新生成占位图：`godot --headless --path . --script res://tools/export_pickup_art.gd`。
 
 - `weapons/` 是 v6.9 新增：只放**手持武器**大图，`weapon_knife.png` 是单帧（甩动由代码做，
   不需要第二帧）。白底必须先转透明：`tools\run_tests.ps1 -Mode knife -SrcImage <白底图>`，
@@ -77,6 +84,14 @@ powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode preview
 # 产物：build/pixel_art_preview/<id>_idle.png、<id>_attack.png、_sheet.png（4× 放大拼图），
 #       weapon_*.png（3 把武器）、_sheet_weapons.png、world_background.png
 # 顺带：assets/pixel_mod/world/background.png 不存在时会由程序化地砖补一张落盘
+```
+
+限时道具图标单独导出（v7.7）：
+
+```powershell
+& 'C:\Program Files\Godot\Godot_v4.7.2-stable_mono_win64_console.exe' --headless `
+  --path 'D:\Game\1\turn_game2026\turn-project' --script res://tools/export_pickup_art.gd
+# 产物：assets/pixel_mod/items/{boots,bolt,swords,heart,big_heart}.png
 ```
 
 照着一模一样的尺寸重画，覆盖到本目录即可完成替换。

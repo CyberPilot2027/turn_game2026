@@ -82,5 +82,9 @@ func _physics_process(delta: float) -> void:
 		return
 	if unit == null or not unit.alive:
 		return
+	# v7.8 感电定身：状态机整体暂停（state_time 也不走，避免"解控瞬间立刻出招"）
+	if unit.is_shocked():
+		unit.velocity = Vector2.ZERO
+		return
 	state_time += delta
 	current_state.physics_update(delta)

@@ -24,12 +24,16 @@ func attack(data: WeaponData, origin: Vector2, target_pos: Vector2) -> void:
 	var dir := target_pos - origin
 	if dir.length() < 0.01:
 		dir = Vector2.RIGHT.rotated(player.facing_angle)
-	dir = _aim_assist(origin, dir.normalized(), data.range_length)
+	# v7.7：射程 / 软锁半径 / 箭矢伤害都吃 WeaponManager 乘区
+	var mgr := get_parent() as WeaponManager
+	var shot_range: float = mgr.current_range() if mgr != null else data.range_length
+	var shot_damage: int = mgr.damage_for(data.damage) if mgr != null else player.weapon_damage_for(data.damage)
+	dir = _aim_assist(origin, dir.normalized(), shot_range)
 	var arrow: Arrow = ARROW_SCENE.instantiate()
 	arrow.direction = dir
 	arrow.speed = ARROW_SPEED
-	arrow.max_range = data.range_length
-	arrow.damage = player.weapon_damage_for(data.damage)
+	arrow.max_range = shot_range
+	arrow.damage = shot_damage
 	arrow.color = data.icon_color
 	arrow.attacker = player
 	# 挂到世界层（Units）而不是玩家身上：箭矢不跟随玩家移动，且随场景一起释放

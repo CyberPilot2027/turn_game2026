@@ -48,6 +48,9 @@ func _physics_process(delta: float) -> void:
 	_unit_tick(delta)
 	if not alive:
 		return
+	# v7.8 感电定身：碎片 / 冲击两个独立计时器都冻结
+	if is_shocked():
+		return
 	_orb_timer += delta
 	if _orb_timer >= orb_interval / maxf(0.2, attack_rate_mult):
 		_orb_timer = 0.0
@@ -75,6 +78,8 @@ func _fire_orbs() -> void:
 
 ## 精神冲击：360° 环形弹幕 + 贴身击退。命中判定交给弹丸，本函数只负责"震"。
 func scream() -> void:
+	if not alive or is_shocked():
+		return
 	var dmg := maxi(1, scream_damage + int(round(float(wave_bonus) * damage_per_wave)))
 	for i in scream_count:
 		var a := TAU * float(i) / float(maxi(1, scream_count))

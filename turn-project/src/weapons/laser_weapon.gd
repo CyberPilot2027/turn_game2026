@@ -27,11 +27,28 @@ func attack(data: WeaponData, origin: Vector2, target_pos: Vector2) -> void:
 
 	# 从身体边缘外开始，避免起点落在自身碰撞体内部
 	var start := origin + dir * (player.body_radius + 2.0)
-	var beam := _trace(start, start + dir * data.range_length, dir)
+	# v7.7：射程 / 伤害走 WeaponManager 乘区（大剑化把光束一起拉长）
+	var mgr := get_parent() as WeaponManager
+	var beam_range: float = mgr.current_range() if mgr != null else data.range_length
+	var hit_damage: int = mgr.damage_for(data.damage) if mgr != null else player.weapon_damage_for(data.damage)
+	var beam := _trace(start, start + dir * beam_range, dir)
 	var victims: Array = beam["victims"]
 	var end: Vector2 = beam["end"]
 	for v in victims:
-		player.strike(v as UnitBase, player.weapon_damage_for(data.damage))
+		player.strike(v as UnitBase, hit_damage)
+
+	# v7.8 感电传导：每个被穿透命中的目标独立掷感电，并各自起一条链。
+	# 先结算所有直伤 + 所有感电状态，再统一跳链 —— 避免 A 的链先把 B 感电，
+	# 导致 B 自己的触发被"已感电"提前吃掉（顺序会改变结果）。
+	var shocked_victims: Array[UnitBase] = []
+	for v in victims:
+		var victim := v as UnitBase
+		if victim != null and victim.alive:
+			if _apply_shock(victim, data, hit_damage, false):
+				shocked_victims.append(victim)
+	for victim in shocked_victims:
+		if is_instance_valid(victim) and victim.alive:
+			_chain_from(victim, data, hit_damage)
 
 	_spawn_fx(start, end, data.icon_color, victims)
 	if not victims.is_empty():
@@ -39,6 +56,46 @@ func attack(data: WeaponData, origin: Vector2, target_pos: Vector2) -> void:
 		CameraShake.add_trauma(0.05)
 		HitStop.freeze(0.02)
 	SfxManager.play("shoot", 0.25, -16.0)
+
+## v7.8 感电触发：返回本次是否真的挂上了感电。
+## allow_chain = false 时只挂状态（激光的"先状态、后统一跳链"两段式用）。
+## 概率失败 / 目标已死 / 时长为 0 都返回 false，调用方不会误起链。
+func _apply_shock(victim: UnitBase, data: WeaponData, dmg: int,
+		allow_chain: bool = true) -> bool:
+	if victim == null or not is_instance_valid(victim) or not victim.alive:
+		return false
+	if data == null or randf() >= clampf(data.shock_chance, 0.0, 1.0):
+		return false
+	var base_duration: float = maxf(0.0, data.shock_duration)
+	if base_duration <= 0.0:
+		return false
+
+	# 主目标保留基础时长：链上目标用它统一计算，Boss 再按 0.4 缩短
+	victim.set_meta("shock_duration_base", base_duration)
+	ShockStatus.apply_scaled(victim, base_duration)
+	if not victim.is_shocked():
+		return false
+
+	var host := player.get_parent() if player != null and is_instance_valid(player) else null
+	if host != null:
+		CombatFx.zap_arc(host, victim.global_position, ShockStatus.COLOR)
+	if allow_chain:
+		_chain_from(victim, data, dmg)
+	return true
+
+## 从指定感电目标起一条链；参数全部来自 laser.tres
+func _chain_from(victim: UnitBase, data: WeaponData, dmg: int) -> void:
+	if victim == null or not is_instance_valid(victim) or not victim.alive:
+		return
+	if data == null or player == null or not is_instance_valid(player):
+		return
+	if data.chain_radius <= 0.0 or data.chain_max_jumps <= 0:
+		return
+	var host := player.get_parent()
+	if host == null or not is_instance_valid(host):
+		return
+	ShockStatus.chain(host, victim, dmg, player,
+		data.chain_radius, data.chain_max_jumps, data.chain_falloff)
 
 ## 穿透查询：返回 { victims: Array[UnitBase], end: Vector2 }
 ## end = 光束真正的终点（撞墙处 / 打空时的最大射程）

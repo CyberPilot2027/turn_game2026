@@ -1,0 +1,56 @@
+{
+  "spawn_interval": [6.0, 11.0],
+  "max_on_field": 3,
+  "spawn_margin": 60,
+  "spawn_min_radius": 300.0,
+  "spawn_max_radius": 540.0,
+  "defs": [
+    {
+      "id": "boots",
+      "kind": "buff",
+      "name": "疾跑靴",
+      "lifetime": 3.0,
+      "sprite": "items/boots.png",
+      "effect": "speed_mult",
+      "value": 0.4,
+      "tint": [1.0, 1.0, 0.72]
+    },
+    {
+      "id": "bolt",
+      "kind": "buff",
+      "name": "攻速狂潮",
+      "lifetime": 3.0,
+      "sprite": "items/bolt.png",
+      "effect": "rate_mult",
+      "value": 0.35,
+      "tint": [0.78, 0.94, 1.0]
+    },
+    {
+      "id": "swords",
+      "kind": "buff",
+      "name": "大剑化",
+      "lifetime": 3.0,
+      "sprite": "items/swords.png",
+      "effect": "range_mult",
+      "value": 0.5,
+      "damage_mult": 0.1,
+      "tint": [1.0, 0.82, 0.78]
+    },
+    {
+      "id": "heart",
+      "kind": "heal",
+      "name": "红心",
+      "lifetime": 3.5,
+      "sprite": "items/heart.png",
+      "heal_ratio": 0.15
+    },
+    {
+      "id": "big_heart",
+      "kind": "heal",
+      "name": "大红心",
+      "lifetime": 3.5,
+      "sprite": "items/big_heart.png",
+      "heal_ratio": 0.3
+    }
+  ]
+}

@@ -33,6 +33,9 @@ func _physics_process(delta: float) -> void:
 	_unit_tick(delta)
 	if not alive:
 		return
+	# v7.8 感电定身：泥沼刷新计时器冻结
+	if is_shocked():
+		return
 	_mud_timer += delta
 	if _mud_timer >= mud_tick:
 		_mud_timer = 0.0
@@ -41,6 +44,8 @@ func _physics_process(delta: float) -> void:
 ## 泥沼：范围内的玩家持续减速。不用 Area2D / 独立地面节点 ——
 ## 减速状态在 UnitBase 里统一结算，Boss 死了泥沼自然消失（不会留下"幽灵减速区"）
 func _tick_mud() -> void:
+	if not alive or is_shocked():
+		return
 	for u in get_tree().get_nodes_in_group("players"):
 		if not (u is UnitBase):
 			continue

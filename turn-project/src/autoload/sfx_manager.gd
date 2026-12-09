@@ -32,6 +32,8 @@ func _ready() -> void:
 	_sounds["die"] = _tone(240.0, 60.0, 0.30, 0.34, 2)
 	_sounds["wave"] = _tone(330.0, 660.0, 0.32, 0.30, 1)
 	_sounds["ui"] = _tone(620.0, 640.0, 0.05, 0.18, 0)
+	# v7.7 限时道具：两段上滑音，和金币（880→1330）区分开
+	_sounds["pickup"] = _tone(660.0, 1180.0, 0.12, 0.26, 0)
 
 	# 程序化背景乐：不随暂停停止（AudioStreamPlayer 默认不暂停），
 	# 暂停时由 PauseManager 调 set_bgm_ducked(true) 压低音量

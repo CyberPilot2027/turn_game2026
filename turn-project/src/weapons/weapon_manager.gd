@@ -24,6 +24,12 @@ var suppressed: bool = false
 
 var current_index: int = 0
 
+## v7.7 限时道具乘区：由 PickupEffects 从零重算（不做 *= / ÷，避免浮点残留）
+## range/damage 只影响武器结算；rate_bonus 与玩家商店攻速相加，互不覆盖
+var range_mult: float = 1.0
+var damage_mult: float = 1.0
+var rate_bonus: float = 0.0
+
 var _cooldown: float = 0.0
 var _is_firing: bool = false
 
@@ -46,12 +52,25 @@ func get_current() -> WeaponData:
 	return WEAPONS[current_index]
 
 func current_range() -> float:
-	return get_current().range_length
+	return get_current().range_length * range_mult
+
+## 武器实际伤害：基础值 → 玩家升级/局外成长 → 道具伤害乘区
+## 暴击/吸血仍在 UnitBase.strike() 里结算，这里只放大"基础伤害"
+func damage_for(base_damage: float) -> int:
+	var base: int = 1
+	if player != null and is_instance_valid(player):
+		base = player.weapon_damage_for(base_damage)
+	else:
+		base = maxi(1, int(round(base_damage)))
+	return maxi(1, int(round(float(base) * damage_mult)))
 
 ## 实际攻击间隔：武器基础间隔 / 玩家攻速倍率（三把武器同时变快）
 ## 下限 0.06s：防止攻速叠满后一帧内无限次攻击
+## v7.7：rate = 商店攻速 + 道具攻速（相加而不是覆盖，到期只减 rate_bonus）
 func current_interval() -> float:
-	var rate: float = player.attack_rate_mult if player != null and is_instance_valid(player) else 1.0
+	var rate: float = 1.0
+	if player != null and is_instance_valid(player):
+		rate = player.attack_rate_mult + rate_bonus
 	return maxf(0.06, get_current().attack_interval / maxf(0.25, rate))
 
 func switch_weapon() -> WeaponData:
@@ -93,8 +112,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 func _physics_process(delta: float) -> void:
+	# v7.7 限时道具倒计时：放在 suppressed 之前，战斗中照常走；
+	# 暂停时本节点不处理物理帧，自然冻结
+	PickupEffects.tick(self, delta)
 	_cooldown = maxf(0.0, _cooldown - delta)
-	if suppressed or player == null or not is_instance_valid(player) or not player.alive:
+	if suppressed or player == null or not is_instance_valid(player) or not player.alive \
+			or player.is_shocked():
 		return
 	# F 自动战斗：自动瞄准最近目标，冷却与手动完全一致
 	if auto_fire:
@@ -130,6 +153,9 @@ func try_attack_at(target_pos: Vector2) -> bool:
 	if suppressed:
 		return false
 	if player == null or not is_instance_valid(player) or not player.alive:
+		return false
+	# v7.8 感电定身：手动点击 / 自动战斗 / 激光按住连发都走这个入口
+	if player.is_shocked():
 		return false
 	if _cooldown > 0.0:
 		return false

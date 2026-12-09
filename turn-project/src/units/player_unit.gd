@@ -72,6 +72,11 @@ func _physics_process(delta: float) -> void:
 	_unit_tick(delta)
 	if not alive:
 		return
+	# v7.8 感电定身：不能移动 / 冲刺 / 转向；取消进行中的冲刺，避免解控后"补冲"
+	if is_shocked():
+		_dash_left = 0.0
+		velocity = Vector2.ZERO
+		return
 
 	_dash_cd = maxf(0.0, _dash_cd - delta)
 	if _dash_left > 0.0:
@@ -103,7 +108,8 @@ func _physics_process(delta: float) -> void:
 
 	# 期望速度 + 分离 + 避障，交给 Steering 平滑
 	# v7.2：+ recoil（弓的后坐推力，按真实时间衰减）；× slow_mult（腐泥泥沼之类）
-	var desired := dir.limit_length(1.0) * (move_speed * slow_mult) + recoil
+	# v7.7：× speed_mult（疾跑靴；与 slow_mult 分开，到期只回收道具那份）
+	var desired := dir.limit_length(1.0) * (move_speed * slow_mult * speed_mult) + recoil
 	if steering:
 		var sep := steering.separation(global_position, peers) * 0.7
 		var avoid := Vector2.ZERO

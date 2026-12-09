@@ -35,7 +35,10 @@ func attack(data: WeaponData, origin: Vector2, target_pos: Vector2) -> void:
 		aim = Vector2.RIGHT.rotated(player.facing_angle)
 	var aim_angle := aim.angle()
 	var half_arc := deg_to_rad(data.range_arc_deg) * 0.5
-	var reach := data.range_length
+	# v7.7：射程与伤害走 WeaponManager 乘区（大剑化同时放大判定弧、回放弧与伤害）
+	var mgr := get_parent() as WeaponManager
+	var reach: float = mgr.current_range() if mgr != null else data.range_length
+	var hit_damage: int = mgr.damage_for(data.damage) if mgr != null else player.weapon_damage_for(data.damage)
 	var hits: Array = []   ## ★ 判定真相：命中几何逐条记录，供 _sync_fx() 回放
 
 	for node in get_tree().get_nodes_in_group("enemies"):
@@ -56,7 +59,7 @@ func attack(data: WeaponData, origin: Vector2, target_pos: Vector2) -> void:
 		rec.dist = to_victim.length()
 		rec.angle = victim_angle
 		hits.append(rec)
-		player.strike(victim, player.weapon_damage_for(data.damage))
+		player.strike(victim, hit_damage)
 
 	_sync_fx(origin, aim_angle, half_arc, reach, hits, data.icon_color)
 	SfxManager.play("attack", 0.10, -10.0)

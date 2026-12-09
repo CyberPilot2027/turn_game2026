@@ -1,4 +1,4 @@
-# Rogue Incremental Demo（肉鸽增量战斗原型 v7.6）
+# Rogue Incremental Demo（肉鸽增量战斗原型 v7.8）
 
 Godot 4.x + GDScript 实现的**肉鸽（roguelike）× 增量（incremental）**战斗原型：
 波次战斗 + 局内/局外双层成长 + Steering 高级移动 + 分层状态机 + 暂停/结算流程 +
@@ -8,6 +8,10 @@ Godot 4.x + GDScript 实现的**肉鸽（roguelike）× 增量（incremental）*
 **运行时生成的 32×32 像素精灵**（`src/units/pixel_art.gd`，支持同名 PNG 一键替换），
 手持刀是**单帧甩动**（`src/weapons/weapon_sprite.gd`，同样支持真图一键接管），
 音效用 16bit PCM 运行时合成。
+**v7.7 新增限时道具**：玩家周围会刷出 3s 强化（加速 / 攻速 / 大剑化）与
+3.5s 回血（15% / 30% 最大生命），**只有进入镜头视野才开始倒计时**，同名再拾取只刷新时间。
+**v7.8 新增感电传导**：激光命中有 25% 概率让目标定身 0.8s，并从每个被穿透命中的目标
+**各自**向 60px 内最近的未感电敌人跳 2 跳电弧（伤害 5 → 3 → 2）。
 
 ---
 
@@ -31,6 +35,8 @@ Godot 4.x + GDScript 实现的**肉鸽（roguelike）× 增量（incremental）*
 ```powershell
 powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1                # headless 冒烟测试（默认）
 powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode pixel   # 像素立绘自检（约 2s）
+powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode pickup  # 限时道具自检（v7.7，约 2s）
+powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode shock   # 感电传导自检（v7.8，约 2s）
 powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode preview # 导出立绘 PNG（挑图/给美术参照）
 powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode knife   # 白底大图 → 透明 PNG（v6.9 刀贴图）
 powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode editor  # 打开编辑器，按 F5 手动试玩
@@ -175,7 +181,7 @@ powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode export  # 导
 |---|---|---|---|---|---|---|
 | 刀 | 近战 | **30**（原 15） | **51px**（原 35） | 0.6s | 朝鼠标的 **105°** 扇形（原 90°），可同时命中多个敌人 | 50 |
 | 弓 | 中远程 | **15**（原 9） | 220px | 0.4s | 箭矢投射物（可被障碍物挡下） + **±8° 软锁** + **后坐 26px/s** | 37.5 |
-| 激光 | 远程 | 5 | 450px | **0.22s**（原 0.15，按住连发） | 即时射线，**穿透 3 个**敌人 / 撞墙即停 | 22.7 |
+| 激光 | 远程 | 5 | 450px | **0.22s**（原 0.15，按住连发） | 即时射线，**穿透 3 个**敌人 / 撞墙即停；25% 感电 + 每个穿透目标各自跳 2 链 | 22.7（单体） |
 
 - 三把武器是三个 `.tres`（`src/weapons/data/`），**数值只写在这里**，代码不做二次乘系数
 - 实际伤害 = 武器基础伤害 + `weapon_damage_bonus`（局内「磨砺利刃」与局外攻击等级带来的玩家攻击成长）
@@ -204,10 +210,12 @@ powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode export  # 导
 data/
   enemies.json            敌人原型（rank / 属性 / 颜色 / 形状 / AI / 解锁波次 / 权重）
   upgrades.json           商人货池（含 rarity / cost / min_wave / weight）
+  pickups.json            限时道具（v7.7：刷新间隔 / 同屏上限 / 5 个 def 的数值与颜色）
 scenes/
   main.tscn               战场（Merchant/Units/Pickups/Obstacles/Walls + HUD + UI + Timer）
   main_menu.tscn          主菜单（开始 / 局外强化 / 退出）
   units/                  player / enemy / pickup / projectile
+  items/                  timed_pickup.tscn（v7.7 限时道具 Area2D）
   enemies/                octo_meow / abyss_overlord（Boss 原型场景）
   fx/                     damage_number / slash
   ui/                     hud / shop_ui / pause_menu / run_summary
@@ -217,7 +225,8 @@ src/
   autoload/sfx_manager.gd    单例：程序化 16bit PCM 音效合成与播放
   core/game_data.gd          JSON 载入、按波次权重抽敌人、按阶级取精英/Boss、抽商人货池（稀有度加权）
   core/main.gd               波次调度（普通/精英/Boss）、刷怪、掉落、商人装配、结算
-  units/unit_base.gd         单位基类：HP/护甲/暴击/吸血/感知/攻击/阶级外观/Boss 狂暴/FX
+  units/unit_base.gd         单位基类：HP/护甲/暴击/吸血/感知/攻击/阶级外观/Boss 狂暴/感电定身/FX
+  units/shock_status.gd      感电状态与传导：概率 / Boss 0.4 时长 / 60px 最近未感电目标 / 伤害衰减
   units/player_unit.gd       玩家：WASD + Steering + 冲刺 + 自动战斗（当前武器）+ 局内升级 + 武器加成
   units/unit_visual.gd       程序化外观（圆/方/菱形/三角 + 朝向指示 + 精英/Boss 光环）
   units/pixel_art.gd         程序化像素立绘工厂：17 张（32/36/40/48）待机/攻击帧，运行时画进 ImageTexture + 静态缓存
@@ -232,29 +241,32 @@ src/
   enemies/eye_palm.gd        百目魔掌：凝视（有视线才生效）减速 + 5 发小扇形点射
   enemies/filth_golem.gd     腐泥巨怪：150px 泥沼持续减速 + 重击叠减速
   enemies/raging_brain.gd    暴走脑髓：慢速追踪碎片 + 环形冲击 + 贴身击退
-  weapons/weapon_data.gd     武器 Resource（类型/伤害/射程/间隔/连发/颜色）
+  weapons/weapon_data.gd     武器 Resource（类型/伤害/射程/间隔/连发/颜色 + v7.8 感电/链参数）
   weapons/weapon_manager.gd  挂玩家：左键攻击、右键/Q 切枪、激光按住连发、F 自动索敌、suppressed 禁火
   weapons/melee_weapon.gd    刀：扇形范围瞬时判定（可多目标）+ 命中顿帧/震屏
   weapons/bow_weapon.gd      弓：±8° 软锁 + 后坐 + 发射 Arrow 投射物
-  weapons/laser_weapon.gd    激光：穿透式空间射线查询（最多 3 个）+ 渐隐特效
+  weapons/laser_weapon.gd    激光：穿透式空间射线查询（最多 3 个）+ 每个穿透目标独立感电/跳链
   weapons/laser_fx.gd        0.08s 渐隐射线绘制
   weapons/data/              knife.tres / bow.tres / laser.tres（只改数据即可调平衡）
   weapons/projectile/        arrow.gd + arrow.tscn
-  items/ projectile / pickup
-  fx/    combat_fx / damage_number / slash_fx / hit_spark_fx
+  items/ projectile / pickup / timed_pickup / pickup_art / pickup_effects / pickup_spawner
+  fx/    combat_fx / damage_number / slash_fx / hit_spark_fx / shock_aura_fx / zap_arc_fx / zap_chain_fx
   fx/camera_shake.gd      相机震动（trauma 模型，挂在玩家 Camera2D）
   fx/hit_stop.gd          命中顿帧（time_scale 0.05× / 0.04s，三条硬规则见文件头）
   shop/shop_manager.gd    商店逻辑：3 货位 / 售罄占位 / 付费刷新（5·N）/ 波次换货
   world/merchant.gd       固定商人：光圈摊位程序化绘制 + 交互范围 + 按 E 开摊（可换 world/merchant.png）
   ui/    hud / shop_ui / pause_manager / pause_menu / run_summary / main_menu
 assets/
-  pixel_mod/              替换用像素素材目录（enemies/ bosses/ player/ weapons/ world/）+ README 说明命名规则
+  pixel_mod/              替换用像素素材目录（enemies/ bosses/ player/ weapons/ world/ items/）+ README 说明命名规则
 tests/
   smoke_test.tscn + .gd    headless 冒烟测试（波次/武器/精英/Boss/暂停/商店购买/死亡结算）
   pixel_art_test.tscn + .gd headless 像素立绘自检（贴图生成/数据映射/外观绑定/玩家立绘/分裂死亡）
+  pickup_test.tscn + .gd   headless 限时道具自检（v7.7：视野门控/到期/刷新/商店独立/回血/武器射程/同屏上限）
+  shock_chain_test.tscn + .gd headless 感电传导自检（v7.8：概率/链几何/Boss 规则/定身/多目标各自起链）
 tools/
-  run_tests.ps1            一键脚本（smoke / pixel / preview / game / editor / export）
+  run_tests.ps1            一键脚本（smoke / pixel / pickup / shock / preview / game / editor / export）
   export_pixel_art.gd      把程序化立绘导出成 4× 放大 png + 拼图（--script 运行）
+  export_pickup_art.gd     把 5 个限时道具图标导出到 assets/pixel_mod/items/（v7.7）
 export_presets.cfg        Windows Desktop 导出预设（单文件 + 内嵌 pck）
 ```
 
@@ -407,6 +419,38 @@ powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode knife `
 5. 火花按受害者逐个生成，位置 = 本体中心；真命中才顿帧 0.02s + 震屏 0.05
    （激光单发只有 5 点伤害，反馈要比刀轻，否则 0.22s 连发会被顿帧拖成"卡顿"）
 
+### 感电传导（v7.8，`src/units/shock_status.gd` + `laser_weapon.gd`）
+
+激光从"单体穿透"升级为**群体控制 + 电弧跳链**：
+
+1. 一束激光仍然最多穿透 3 个敌人，每个受害者先各自结算直伤
+2. **每个被穿透命中的目标独立掷 `shock_chance`**（不是整束光只掷一次）
+3. 命中后从每个感电目标**各自**向 60px 内最近的"未感电"敌人跳链，最多 2 跳
+4. 链伤害按 `chain_falloff` 逐跳衰减：5 → 3 → 2（10 → 6 → 4）；链上目标**必定感电**
+5. 已感电目标不会重复受链 / 重复起链；Boss 可以作为中间点，但**不能作为链尾**
+
+| 参数 | 默认 | 位置 |
+|---|---|---|
+| 感电概率 | 0.25 | `laser.tres::shock_chance` |
+| 感电时长 | 0.8s（Boss ×0.4 = 0.32s） | `laser.tres::shock_duration` + `ShockStatus.BOSS_DURATION_MULT` |
+| 链搜索半径 | 60px + 目标 `body_radius` | `laser.tres::chain_radius` |
+| 最大跳数 | 2 | `laser.tres::chain_max_jumps` |
+| 每跳衰减 | 0.6 | `laser.tres::chain_falloff` |
+
+**为什么是"两段式"**：如果边直伤边跳链，A 的链可能先把 B 感电，B 自己的 25% 触发就会被
+"已感电"提前吃掉，结果依赖命中顺序。`laser_weapon.attack()` 因此先完成所有直伤 + 所有感电判定，
+再按 `shocked_victims` 各自起链 —— 3 个穿透目标就是 3 条独立链，互不抢触发。
+
+**定身边界**：`UnitBase.shock_left` 是唯一状态源；`_unit_tick()` 在感电期间冻结移动 / 后坐 /
+攻击冷却，状态机、玩家 `_physics_process`、`WeaponManager.try_attack_at()` 与 5 个 Boss 的
+独立计时器（督军齐射 / 魔掌凝视 / 巨怪泥沼 / 脑髓碎片+冲击 / 章鱼喵横扫回调）都有 gate。
+所以"感电 = 靠谱的控场"，而不是"只是画一圈黄光"。
+
+**表现**：`CombatFx.shock_aura()` 黄色光环（跟随单位）+ `zap_arc()` 主目标电弧 +
+`zap_chain()` 折线电弧；后者公开 `a / b` 局部坐标，自动化测试用 `host.to_global()` 反推，
+确保电弧起止点就是真实链跳位置。调平衡优先改 `chain_radius`（60→50），再改 `chain_max_jumps`
+（2→1），最后才动衰减。
+
 ### 背景 / 商人贴图钩子（v7.5；v7.6 地砖补程序化兜底）
 
 两个**场景级**美术钩子，都是"有 PNG 就用、没有就程序化"，不改一行代码：
@@ -420,6 +464,40 @@ powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode knife `
 > 为什么商人只换人、不换光圈：光圈是"可以按 E"的玩法提示，不能被贴图顶掉。
 > 地砖同一张图两条路：`-Mode preview` 会把程序化那张砖**落到** `assets/pixel_mod/world/background.png`
 > （已存在就不覆盖），之后游戏走真素材通道 —— 玩家改图不用碰代码。
+
+### 限时道具（v7.7）
+
+不打断战斗的"踩到就爽"补给：`PickupSpawner` 每 6~11s 在玩家周围 **300~540px** 环形刷 1 个，
+同屏最多 3 个（按 `timed_pickups` 组计数，不数已 `queue_free` 的节点）。
+
+| 道具 | 形状 | 效果 | 持续时间 |
+|---|---|---|---|
+| 疾跑靴 | 黄色靴 + 青色翼 | `speed_mult = 1.4`（+40% 移速） | 3.0s |
+| 攻速狂潮 | 青色闪电 | `rate_bonus = +0.35`（与商店攻速**相加**） | 3.0s |
+| 大剑化 | 交叉双剑 | 射程 ×1.5、伤害 ×1.1（刀/弓/激光同时生效） | 3.0s |
+| 红心 | 红心 | 回复 **15% 最大生命** | 3.5s |
+| 大红心 | 亮红心 + 星芒 | 回复 **30% 最大生命**（封顶不溢出） | 3.5s |
+
+三条关键实现（也是最容易写错的地方）：
+
+1. **进视野才倒数**：`TimedPickup._physics_process` 先用
+   `Camera2D.get_screen_center_position()` + 半视口×`zoom` + 32px 余量判断；
+   在镜头外 `_remaining` 一动不动，玩家绕路发现后才开始 3/3.5s 倒计时。
+   （不能读 `camera.global_position`：镜头有 smoothing 与 limit，会和真实画面错位。）
+2. **计时用 `delta`**：暂停时物理帧不走，倒计时自然冻结；用
+   `Time.get_ticks_msec()` 会出现"暂停 3 秒回来道具没了"。
+3. **乘区从零重算**：`PickupEffects` 保存 `{id: {def, remaining}}`，任何增删/到期都
+   重新把所有 active 道具加一遍，写回 `WeaponManager.range_mult / damage_mult / rate_bonus`
+   与 `UnitBase.speed_mult`。**不做 `*= / ÷`**，所以同名刷新不叠加、到期不残留，
+   也不会把商店买的攻速/移速一起抹掉。
+
+- 数值全部在 `data/pickups.json`（`lifetime / value / damage_mult / heal_ratio / tint`），
+  改数值不用改代码；缺文件时只是"本局不刷道具"，主流程照常启动。
+- 图标优先用 `assets/pixel_mod/items/<id>.png`，缺失则回落到
+  `src/items/pickup_art.gd` 的 32×32 程序化图标（与敌人立绘同一套思路）。
+- 拾取反馈：`CombatFx.buff_ring()` 扩散圆环 + 名称飘字；回血用 `heal_burst()` 绿色粒子；
+  剩余 <1s 时图标闪烁并收缩；`SfxManager.play("pickup")` 是独立合成的上滑音。
+- 染色优先级：大剑化 > 攻速 > 疾跑（只染 `PixelVisual` 父节点，不覆盖受击白闪）。
 
 ## 5. 测试
 
@@ -436,8 +514,8 @@ powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode knife `
 | 1 | 按 `F5`（运行项目） | 进入主菜单（`main_menu.tscn`） |
 | 2 | 点"开始游戏" | 进入 `main.tscn`，角色出现在竞技场中央，HUD 显示"波次 1"与"武器 魔焰刃 · 近战 · 35 伤害 / 0.60s"（数值含本机局外加成） |
 | 3 | `WASD` 移动、`Shift` 冲刺 | 平滑加速、分离、绕开障碍；冲刺有冷却 |
-| 4 | 鼠标左键攻击，右键 / `Q` 切换武器 | 刀：品红扇形斩击弧 + 手上刀绕刀柄甩一下并拖出荧光尾；弓：箭矢飞出并在命中处掉血；激光：瞬发青色射线（0.08s 渐隐）。HUD 武器名/伤害/间隔随之变化 |
-| 5 | 按住左键用激光 | 每 0.15s 连发一条射线（弓/刀按住不会连发） |
+| 4 | 鼠标左键攻击，右键 / `Q` 切换武器 | 刀：品红扇形斩击弧 + 手上刀绕刀柄甩一下并拖出荧光尾；弓：箭矢飞出并在命中处掉血；激光：瞬发青色射线（0.08s 渐隐），命中后 25% 概率冒黄色感电光环/电弧。HUD 武器名/伤害/间隔随之变化 |
+| 5 | 按住左键用激光 | 每 0.22s 连发一条射线（弓/刀按住不会连发）；感电目标会被定身，并各自向 60px 内最近的未感电敌人跳 2 跳电弧 |
 | 6 | 按 `F` 开自动战斗 | 角色自行索敌、追击，并用**当前武器**开火（切枪后立刻换招）；伤害数字与手动一致 |
 | 7 | 走到出生点上方的商人身上（90px 内）按 `E`，点第一件货（或按 `1`） | 货摊 3 件货，显示稀有度/名称/说明/价格；购买后金币减少、属性生效、该货位变"已售罄"；刷新价 `5 → 10` |
 | 8 | 挂机到第 3 波 | 橙色发光精英「碎裂督军」登场，带名字与 110×12 常驻血条 |
@@ -530,6 +608,48 @@ powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode pixel
 > 分裂必须先于 `_check_wave_clear`：否则场面已"清空"，子代成了永远打不完的孤儿。
 > 这条顺序在 `main.gd::_on_enemy_died` 里，测试第 4 段就是它的回归护栏。
 
+### 5.4 headless 限时道具自检（v7.7）
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode pickup
+# 等价于：godot --headless --path . res://tests/pickup_test.tscn
+```
+
+约 2 秒跑完，退出码 0 即通过；日志在 `user://pickup_test_log.txt`。分九段：
+
+| 段 | 校验内容 |
+|---|---|
+| 1. 配置 / 素材 | `pickups.json` 正好 5 个 def、生命周期 ≥3s、同屏上限 3；未知道具返回空字典；5 张 `assets/pixel_mod/items/*.png` 已导入 |
+| 2. 程序化图标 | 5 个 id 都能生成 32×32 贴图、不透明像素 ≥60（防止画空） |
+| 3. 视野门控 | 900px 外 `in_player_view()==false` → 喂 0.5s delta 后 `is_counting()==false` 且剩余仍 3.0s；玩家上方 100px → 开始倒数 |
+| 4. 到期 | 3.5s 红心首帧后剩 3.4s、3.49s 仍在、3.51s `queue_free`；3.0s 靴首帧后剩 2.9s |
+| 5. 乘区 | 大剑化 `range_mult=1.5 / damage_mult=1.1`、武器射程 51→76.5；攻速 `rate_bonus=0.35` 且间隔 0.600→0.444；疾跑 `speed_mult=1.4` 且 `steering.max_speed = move_speed×1.4`；染色取大剑化；`tick(3.0)` 后全部复位 |
+| 6. 刷新 | 同名靴走 2s 后剩 1s → 再拾取回到 3s，`speed_mult` 仍 1.4（**不是 1.8**） |
+| 7. 商店独立 | 先买攻速 +0.12 / 移速 +20，再叠道具，到期后 `attack_rate_mult` 与 `move_speed` 原值不变，`rate_bonus` 归零 |
+| 8. 回血 | 红心 15%：40 → 60；大红心 30% 封顶在 `max_hp`；视野外 `try_pickup()` 返回 false（不能隔空拾取） |
+| 9. 武器 / 上限 | 刀在 1.35×射程处无 buff 砍不到、吃大剑化后能砍到且掉血 = `damage_for(30)`；spawner 连催 6 次仍只有 3 个，最近生成距离 ≥300px |
+
+### 5.5 headless 感电传导自检（v7.8）
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode shock
+# 等价于：godot --headless --path . res://tests/shock_chain_test.tscn
+```
+
+约 2 秒跑完，退出码 0 即通过；日志在 `user://shock_chain_test_log.txt`。分九段：
+
+| 段 | 校验内容 |
+|---|---|
+| 1. 数据 | `laser.tres` 的 `shock_chance / shock_duration / chain_radius / chain_max_jumps / chain_falloff` 与默认值一致 |
+| 2. 概率 | 概率 0 → 不感电、无电弧；概率 1 → 感电 0.8s、生成主目标电弧 |
+| 3. 链几何 | 2 跳命中 2 个目标；5 → 3 → 2 伤害；起点不掉血；链目标必定感电 |
+| 4. 链规则 | 60px 内无人立即断裂；已感电目标跳过；`max_jumps=2` 时第 3 个目标完全安全 |
+| 5. Boss | Boss 不能做链尾（链在中间点后停止）；Boss 做中间点时长 0.32s，后一个普通目标仍 0.8s |
+| 6. 特效回放 | `ZapChainFx.a/b` 用 `host.to_global()` 反推后与真实 from→b / b→c 位置逐点一致 |
+| 7. 定身 | 感电时 velocity / recoil 清零、攻击冷却冻结、`can_attack=false`、状态机 `state_time` 冻结、玩家 `try_attack_at` 被拒且不能移动；到期自动恢复 |
+| 8. 乘区 | `damage_mult=2` 时直伤 10，链伤害 6 → 4（不再二次乘 2） |
+| 9. 多目标 | 3 个穿透直伤目标各 5，侧目标各 3，生成 **3 条独立链**，6 个目标全部感电 |
+
 ## 6. 常调参数速查
 
 | 想改什么 | 改哪里 |
@@ -545,6 +665,8 @@ powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode pixel
 | 弓的软锁 / 后坐 / 箭速 | `bow_weapon.gd::AIM_ASSIST_DEG`（±8°）/ `RECOIL_PUSH`（26）/ `ARROW_SPEED`（775） |
 | 箭矢命中框 | `arrow.gd::HITBOX_MULT`（1.5；改的是 `duplicate()` 出来的副本，不动共享 sub-resource） |
 | 激光穿透个数 | `laser_weapon.gd::MAX_PIERCE`（默认 3；撞墙永远停，不受这个值影响） |
+| 感电概率 / 时长 / 链半径 / 跳数 / 衰减 | `src/weapons/data/laser.tres` 的 `shock_chance` / `shock_duration` / `chain_radius` / `chain_max_jumps` / `chain_falloff` |
+| Boss 感电时长倍率 | `src/units/shock_status.gd::BOSS_DURATION_MULT`（默认 0.4，即 0.8→0.32s） |
 | 顿帧时长 / 强度 | `src/fx/hit_stop.gd::DEFAULT_DURATION`（0.04s）/ `DEFAULT_SCALE`（0.05）；调用点在刀/箭/激光的真命中分支 |
 | 减速 / 击退 | `unit_base.gd::apply_slow(mult, duration)`、`add_recoil(dir, force)`、`RECOIL_DECAY`（325px/s²）；Boss 侧参数在各自脚本的 `@export` |
 | 新 Boss 链起点 / 顺序 | `main.gd::NEW_BOSS_START_WAVE`（40）与 `NEW_BOSS_CHAIN`（四只 id 的顺序） |
@@ -571,6 +693,10 @@ powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode pixel
 | 攻击帧停留 | `pixel_sprite_visual.gd::attack_frame_time`（默认 0.14s，实际再除以攻速倍率） |
 | 换真素材 | 同名 PNG 丢进 `assets/pixel_mod/{enemies,bosses,player}/`（命名见该目录 README） |
 | 背景 / 商人贴图 | `assets/pixel_mod/world/background.png`、`world/merchant.png`（丢图即接管；逻辑在 `main.gd::_setup_background` / `merchant.gd::_setup_art`） |
+| 限时道具刷新 / 同屏上限 / 环形半径 | `data/pickups.json` 的 `spawn_interval` / `max_on_field` / `spawn_min_radius` / `spawn_max_radius` | 6~11s / 3 / 300~540px |
+| 限时道具数值 / 时长 / 染色 | 同文件每个 def 的 `value` / `damage_mult` / `heal_ratio` / `lifetime` / `tint` | 见 4.x 限时道具表 |
+| 道具乘区重算 | `src/items/pickup_effects.gd::_recompute()`（从零累加，禁止 `*=` / `/=`） | — |
+| 道具图标 | `assets/pixel_mod/items/<id>.png`（丢图即接管）；缺失回落 `src/items/pickup_art.gd` | 32×32 |
 | 死亡分裂 | `data/enemies.json` 的 `split_count` / `split_hp_scale` / `split_enemy`（绿僵 2 只 ×0.30；瘟疫骷髅 3 只 ×0.10） |
 
 ## 7. 已知取舍

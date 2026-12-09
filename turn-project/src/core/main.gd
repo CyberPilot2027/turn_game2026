@@ -146,6 +146,7 @@ const RAGING_BRAIN_FALLBACK := {
 @onready var run_summary: CanvasLayer = $RunSummary
 
 var player: PlayerUnit = null
+var pickup_spawner: PickupSpawner = null
 var wave: int = 1
 var wave_kind: String = "Normal"
 var pending_spawns: int = 0
@@ -160,10 +161,17 @@ func _ready() -> void:
 	randomize()
 	SfxManager.set_bgm_ducked(false)
 	GameManager.start_run()
+	# v7.7：清空上一局可能残留的道具 buff（静态状态跨场景重载）
+	PickupEffects.reset()
 	_setup_background()
 	_build_walls()
 	_scatter_obstacles()
 	_spawn_player()
+	# 限时道具生成器：玩家就绪后再建，位置依赖 player 与竞技场
+	pickup_spawner = PickupSpawner.new()
+	pickup_spawner.name = "PickupSpawner"
+	add_child(pickup_spawner)
+	pickup_spawner.setup(player, pickups_root, obstacles_root, arena_size)
 
 	spawn_timer.timeout.connect(_on_spawn_tick)
 	break_timer.timeout.connect(_on_break_over)

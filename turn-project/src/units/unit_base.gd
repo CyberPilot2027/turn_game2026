@@ -9,6 +9,7 @@ signal died(unit: UnitBase)
 signal damaged(unit: UnitBase, amount: int, is_crit: bool)
 
 const PROJECTILE_PATH := "res://scenes/units/projectile.tscn"
+const SHOCK_COLOR := Color(1.0, 0.86, 0.25)
 
 @export_group("属性")
 @export var max_hp: int = 50
@@ -83,11 +84,19 @@ var regen: float = 0.0
 ## 只改 steering.max_speed，玩家与敌人的移动都走同一个上限，不必各自实现
 var slow_mult: float = 1.0
 var _slow_left: float = 0.0
+## v7.7 限时道具加速：1.0 = 正常，1.4 = 疾跑靴。
+## 与 slow_mult 分开存：到期只回收道具那一份，商店买的 move_speed 不受影响
+var speed_mult: float = 1.0
 
 ## v7.2 后坐力（弓射击时把玩家往后推）：逐帧衰减的一次性速度增量（px/s）
 var recoil: Vector2 = Vector2.ZERO
 ## 后坐力衰减速度（px/s²）：26px/s 推力在 0.08s 内归零
 const RECOIL_DECAY := 325.0
+
+## v7.8 感电：>0 时单位被定身，攻击冷却与移动一起冻结。
+## 具体规则（Boss 时长 / 跳链）在 ShockStatus 里；本类只负责状态与表现。
+var shock_left: float = 0.0
+var _shock_fx: Node2D = null
 
 var _scan_accum: float = 0.0
 var _regen_accum: float = 0.0
@@ -127,6 +136,11 @@ func _physics_process(delta: float) -> void:
 ## 基础心跳：攻击冷却 / 再生 / 每 0.15s 刷新感知
 func _unit_tick(delta: float) -> void:
 	if not alive:
+		return
+	# 感电期间：移动 / 后坐 / 攻击冷却全部冻结；状态机另有 gate 兜底
+	if tick_shock(delta):
+		velocity = Vector2.ZERO
+		recoil = Vector2.ZERO
 		return
 	attack_time_left = maxf(0.0, attack_time_left - delta)
 	if regen > 0.0 and current_hp < max_hp:
@@ -175,7 +189,7 @@ func apply_slow(mult: float, duration: float) -> void:
 ## 因此一处生效、两边通用（没有 steering 的单位退化成直接读 move_speed）
 func _apply_speed_cap() -> void:
 	if steering:
-		steering.max_speed = move_speed * slow_mult
+		steering.max_speed = move_speed * slow_mult * speed_mult
 
 ## 后坐：一次性把单位往 dir 方向推一把（弓射击的"手感"来源）
 ## 注意不能直接改 velocity —— 下一帧会被 steering.update_velocity() 覆盖掉
@@ -183,6 +197,49 @@ func add_recoil(dir: Vector2, force: float) -> void:
 	if force <= 0.0 or dir.length() < 0.001:
 		return
 	recoil += dir.normalized() * force
+
+# ============================================================
+# 感电 / 定身（v7.8）
+# ============================================================
+## 施感电：多次命中取更长的剩余时间，不叠加成永久定身。
+## 光环挂在单位自己身上，单位移动/死亡时跟着走，不会留下孤儿特效。
+func apply_shock(duration: float) -> void:
+	if not alive or duration <= 0.0:
+		return
+	shock_left = maxf(shock_left, duration)
+	velocity = Vector2.ZERO
+	recoil = Vector2.ZERO
+	if _shock_fx != null and is_instance_valid(_shock_fx) \
+			and not _shock_fx.is_queued_for_deletion():
+		if _shock_fx.has_method("refresh"):
+			_shock_fx.call("refresh", shock_left, body_radius + 4.0)
+	else:
+		_shock_fx = CombatFx.shock_aura(self, shock_left, SHOCK_COLOR, body_radius + 4.0)
+
+## 每帧倒计时；返回"本帧是否仍处于感电"。
+## 归零的那一帧返回 false，让攻击冷却/感知正常恢复。
+func tick_shock(delta: float) -> bool:
+	if shock_left <= 0.0:
+		return false
+	shock_left = maxf(0.0, shock_left - delta)
+	if shock_left <= 0.0:
+		_clear_shock_visual()
+		return false
+	velocity = Vector2.ZERO
+	recoil = Vector2.ZERO
+	return true
+
+func is_shocked() -> bool:
+	return alive and shock_left > 0.0
+
+func clear_shock() -> void:
+	shock_left = 0.0
+	_clear_shock_visual()
+
+func _clear_shock_visual() -> void:
+	if _shock_fx != null and is_instance_valid(_shock_fx):
+		_shock_fx.queue_free()
+	_shock_fx = null
 
 ## 形状按 body_radius 实例化，避免同场景多实例共享同一个 shape 资源
 func _setup_shapes() -> void:
@@ -338,7 +395,7 @@ func _refresh_perception() -> void:
 # 攻击
 # ============================================================
 func can_attack() -> bool:
-	return alive and attack_time_left <= 0.0
+	return alive and not is_shocked() and attack_time_left <= 0.0
 
 ## 攻击冷却：统一按攻速倍率换算。
 ## 子类覆写 perform_attack() 时必须自己调用本方法，否则会绕过狂暴攻速加成。

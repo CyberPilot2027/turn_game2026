@@ -55,6 +55,9 @@ func _physics_process(delta: float) -> void:
 	_unit_tick(delta)
 	if not alive:
 		return
+	# v7.8 感电定身：独立齐射计时器也冻结
+	if is_shocked():
+		return
 	_sync_visual()
 	# 齐射走独立计时器：不在状态机里，围攻/绕行时也能持续压制
 	_barrage_timer += delta

@@ -4,9 +4,11 @@ extends RefCounted
 
 const ENEMY_PATH := "res://data/enemies.json"
 const UPGRADE_PATH := "res://data/upgrades.json"
+const PICKUP_PATH := "res://data/pickups.json"
 
 static var _enemies: Dictionary = {}
 static var _upgrades: Array = []
+static var _pickup_cfg: Dictionary = {}
 
 ## 全部敌人原型（id -> 字典）
 static func enemies() -> Dictionary:
@@ -66,6 +68,32 @@ static func roll_upgrades(wave: int, count: int) -> Array:
 			break
 		result.append(u)
 	return result
+
+## ============================================================
+## 限时道具（v7.7）
+## ------------------------------------------------------------
+## 数值全部在 data/pickups.json；文件缺失/改坏时返回空 defs，
+## 只是"本局不刷道具"，绝不让主流程起不来。
+## ============================================================
+static func pickups_config() -> Dictionary:
+	if _pickup_cfg.is_empty():
+		var parsed: Variant = _load_json(PICKUP_PATH)
+		if parsed is Dictionary:
+			_pickup_cfg = parsed
+	if _pickup_cfg.is_empty():
+		return {"defs": []}
+	return _pickup_cfg
+
+## 按 id 取道具定义；不存在返回空字典（调用方必须判空）
+static func pickup_def(id: String) -> Dictionary:
+	for d in pickups_config().get("defs", []):
+		if d is Dictionary and String((d as Dictionary).get("id", "")) == id:
+			return d
+	return {}
+
+## 清缓存：改完 JSON 热重载 / 测试里换配置时用
+static func clear_pickup_cache() -> void:
+	_pickup_cfg.clear()
 
 ## ============================================================
 ## 商店 / 稀有度（v5.0）：固定商人的 3 件货物按稀有度加权抽

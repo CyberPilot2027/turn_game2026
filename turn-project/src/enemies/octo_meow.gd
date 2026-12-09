@@ -37,6 +37,9 @@ func _physics_process(delta: float) -> void:
 	_unit_tick(delta)
 	if _visual == null or not alive:
 		return
+	# v7.8 感电定身：视觉同步可以停，攻击动画的结算回调由 _do_sweep_damage 兜底
+	if is_shocked():
+		return
 	# 成长后体型同步（Boss 随波次变大）
 	_visual.sync_scale(body_radius)
 	_lift_hp_bar()
@@ -85,7 +88,7 @@ func perform_attack(target_unit: Node2D) -> void:
 
 ## 结算帧回调：120° 扇形判定 + 命中反馈（由 attack_2 帧触发）
 func _do_sweep_damage() -> void:
-	if not alive:
+	if not alive or is_shocked():
 		return
 	var half_arc := deg_to_rad(SWEEP_HALF_ARC_DEG)
 	var reach := attack_range + body_radius

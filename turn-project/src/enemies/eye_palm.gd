@@ -47,6 +47,9 @@ func _physics_process(delta: float) -> void:
 	_unit_tick(delta)
 	if not alive:
 		return
+	# v7.8 感电定身：凝视计时器冻结
+	if is_shocked():
+		return
 	_gaze_timer += delta
 	if _gaze_timer >= gaze_interval / maxf(0.2, attack_rate_mult):
 		_gaze_timer = 0.0
@@ -55,6 +58,8 @@ func _physics_process(delta: float) -> void:
 ## 凝视：视线内的最近玩家 → 减速 + 预警光束 + 小额伤害
 ## 返回是否真的凝到了（测试与调试用）
 func cast_gaze() -> bool:
+	if not alive or is_shocked():
+		return false
 	var victim := _nearest_player()
 	if victim == null:
 		return false
