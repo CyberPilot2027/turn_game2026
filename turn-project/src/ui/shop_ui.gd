@@ -119,17 +119,23 @@ func _refresh() -> void:
 			continue
 		var item: Dictionary = shop_manager.current_stock[i]
 		var rarity := String(item.get("rarity", "Common"))
-		_titles[i].text = "%s [%d] %s" % [GameData.rarity_name(rarity), i + 1, String(item.get("title", ""))]
+		var need := shop_manager.coupon_requirement(i)
+		var suffix := ""
+		if not need.is_empty():
+			suffix = " · %s专用" % String({"Melee": "刀", "Bow": "弓", "Laser": "激光"}.get(need, need))
+		_titles[i].text = "%s [%d] %s%s" % [
+			GameData.rarity_name(rarity), i + 1, String(item.get("title", "")), suffix]
 		_descs[i].text = String(item.get("desc", ""))
 		var price := shop_manager.price_of(i)
-		if shop_manager.is_sold(i):
-			buy.text = "已售罄"
+		var reason := shop_manager.purchase_block_reason(i)
+		if reason.is_empty():
+			buy.text = "购买 · %d 金币" % price
+			buy.disabled = false
+			card.modulate = Color.WHITE
+		else:
+			buy.text = _short_block_reason(reason, price)
 			buy.disabled = true
 			card.modulate = Color(0.62, 0.64, 0.72, 1)
-		else:
-			buy.text = "购买 · %d 金币" % price
-			buy.disabled = GameManager.run_coins < price
-			card.modulate = Color.WHITE if GameManager.run_coins >= price else Color(0.72, 0.76, 0.84, 1)
 	var cost := shop_manager.get_refresh_cost()
 	refresh_button.text = "刷新货物 · %d 金币" % cost
 	refresh_button.disabled = GameManager.run_coins < cost
@@ -137,6 +143,17 @@ func _refresh() -> void:
 # ============================================================
 # 事件
 # ============================================================
+func _short_block_reason(reason: String, price: int) -> String:
+	if reason.begins_with("这件货物"):
+		return "已售罄"
+	if reason.contains("已经强化过"):
+		return "已购 · 本武器"
+	if reason.begins_with("需要装备"):
+		return reason
+	if reason.begins_with("金币不足"):
+		return "需要 %d 金币" % price
+	return "不可购买"
+
 func _on_card_pressed(index: int) -> void:
 	shop_manager.try_buy(index)
 

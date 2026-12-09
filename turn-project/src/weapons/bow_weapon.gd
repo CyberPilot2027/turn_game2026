@@ -26,8 +26,8 @@ func attack(data: WeaponData, origin: Vector2, target_pos: Vector2) -> void:
 		dir = Vector2.RIGHT.rotated(player.facing_angle)
 	# v7.7：射程 / 软锁半径 / 箭矢伤害都吃 WeaponManager 乘区
 	var mgr := get_parent() as WeaponManager
-	var shot_range: float = mgr.current_range() if mgr != null else data.range_length
-	var shot_damage: int = mgr.damage_for(data.damage) if mgr != null else player.weapon_damage_for(data.damage)
+	var shot_range: float = mgr.current_range(data.weapon_type) if mgr != null else data.range_length
+	var shot_damage: int = mgr.damage_for(data.damage, data.weapon_type) if mgr != null else player.weapon_damage_for(data.damage)
 	dir = _aim_assist(origin, dir.normalized(), shot_range)
 	var arrow: Arrow = ARROW_SCENE.instantiate()
 	arrow.direction = dir
@@ -36,6 +36,10 @@ func attack(data: WeaponData, origin: Vector2, target_pos: Vector2) -> void:
 	arrow.damage = shot_damage
 	arrow.color = data.icon_color
 	arrow.attacker = player
+	# v7.9：爆裂参数在出箭瞬间快照；飞行途中再买火药囊，这支箭仍按发射时数值结算
+	arrow.blast_radius = mgr.effective_explode_radius(data) if mgr != null else data.explode_radius
+	arrow.blast_damage_mult = mgr.effective_explode_mult(data) if mgr != null else data.explode_damage_mult
+	arrow.blast_color = data.explode_color
 	# 挂到世界层（Units）而不是玩家身上：箭矢不跟随玩家移动，且随场景一起释放
 	var host := player.get_parent()
 	host.add_child(arrow)

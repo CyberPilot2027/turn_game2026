@@ -17,3 +17,6 @@ shock_duration = 0.8
 chain_radius = 60.0
 chain_max_jumps = 2
 chain_falloff = 0.6
+shock_chance_cap = 0.45
+chain_radius_cap = 90.0
+chain_max_jumps_cap = 3

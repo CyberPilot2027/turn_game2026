@@ -105,12 +105,37 @@ static func rarity_name(rarity: String) -> String:
 	return String(RARITY_NAME.get(rarity, "普通"))
 
 ## 抽取 count 件互不重复的商店货物（按稀有度加权，越稀有越少见）
-static func roll_shop_stock(wave: int, count: int) -> Array:
+## v7.9：可要求至少 1 件 tag 匹配、且当前武器能用的货物（武器券保底）
+## excluded_ids：本武器已购买的券，不再出现在货摊里
+static func roll_shop_stock(wave: int, count: int, guarantee_tag: String = "",
+		current_weapon: String = "", excluded_ids: Array = []) -> Array:
 	var pool: Array = []
 	for u in upgrades():
-		if int(u.get("min_wave", 1)) <= wave:
-			pool.append(u)
+		if int(u.get("min_wave", 1)) > wave:
+			continue
+		if excluded_ids.has(String(u.get("id", ""))):
+			continue
+		pool.append(u)
 	var result: Array = []
+	if not guarantee_tag.is_empty() and count > 0:
+		var coupon_pool: Array = []
+		for u in pool:
+			if String(u.get("tag", "")) != guarantee_tag:
+				continue
+			var need := String(u.get("requires_weapon", ""))
+			if not need.is_empty() and need != current_weapon:
+				continue
+			coupon_pool.append(u)
+		if not coupon_pool.is_empty():
+			var guarantee_idx := _pick_weighted(coupon_pool)
+			if guarantee_idx >= 0:
+				var chosen: Dictionary = coupon_pool[guarantee_idx]
+				result.append(chosen)
+				var chosen_id := String(chosen.get("id", ""))
+				for i in range(pool.size() - 1, -1, -1):
+					if String((pool[i] as Dictionary).get("id", "")) == chosen_id:
+						pool.remove_at(i)
+						break
 	while result.size() < count and not pool.is_empty():
 		var idx := _pick_weighted(pool)
 		if idx < 0:

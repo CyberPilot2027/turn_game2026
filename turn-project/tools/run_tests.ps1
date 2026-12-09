@@ -10,6 +10,7 @@
       pixel   —— headless 像素立绘自检 tests/pixel_art_test.tscn（约 2s，改美术先跑这个）
       pickup  —— headless 限时道具自检 tests/pickup_test.tscn（v7.7，约 2s）
       shock   —— headless 感电传导自检 tests/shock_chain_test.tscn（v7.8，约 2s）
+      goods   —— headless 武器专属强化券自检 tests/weapon_goods_test.tscn（v7.9，约 3s）
       preview —— 把程序化像素立绘导出成 4× 放大 png 到 build\pixel_art_preview\（挑图/给美术参照）
       knife   —— 白底大图 → 透明 PNG（v6.9 品红魔焰刃预处理），产物直接被 WeaponSprite 接管
       game   —— 直接启动游戏（跳过编辑器）
@@ -21,13 +22,14 @@
     powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode pixel
     powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode pickup
     powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode shock
+    powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode goods
     powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode preview
     powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode editor
     powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode smoke -GodotExe 'D:\Godot\Godot.exe'
     powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode knife -SrcImage 'D:\art\weapon_knife_src.png' -Crop '60,20,1150,1200' -MaxSize 512
 #>
 param(
-    [ValidateSet('smoke', 'pixel', 'pickup', 'shock', 'preview', 'knife', 'game', 'editor', 'export')]
+    [ValidateSet('smoke', 'pixel', 'pickup', 'shock', 'goods', 'preview', 'knife', 'game', 'editor', 'export')]
     [string]$Mode = 'smoke',
 
     # 工程根目录，默认是本脚本上一级
@@ -105,6 +107,7 @@ function Show-SmokeLog { Show-TestLog -FileName 'smoke_log.txt' -Tail 25 }
 function Show-PixelLog { Show-TestLog -FileName 'pixel_art_test_log.txt' -Tail 45 }
 function Show-PickupLog { Show-TestLog -FileName 'pickup_test_log.txt' -Tail 45 }
 function Show-ShockLog { Show-TestLog -FileName 'shock_chain_test_log.txt' -Tail 55 }
+function Show-GoodsLog { Show-TestLog -FileName 'weapon_goods_test_log.txt' -Tail 70 }
 
 if (-not (Test-Path -LiteralPath (Join-Path $ProjectPath 'project.godot'))) {
     throw "这个目录不是 Godot 工程（缺 project.godot）：$ProjectPath"
@@ -163,6 +166,19 @@ switch ($Mode) {
             exit $code
         }
         Write-Host "`n感电传导自检通过：exit=0" -ForegroundColor Green
+    }
+    'goods' {
+        # 武器专属强化券自检（v7.9）：按武器隔离 / 限购 / 爆裂 / 感电封顶 / 商店保底
+        $exe = Resolve-Godot -PreferConsole
+        Write-Host "Godot：$exe`n"
+        & $exe --headless --path $ProjectPath res://tests/weapon_goods_test.tscn
+        $code = $LASTEXITCODE
+        Show-GoodsLog
+        if ($code -ne 0) {
+            Write-Host "`n武器券自检失败：exit=$code" -ForegroundColor Red
+            exit $code
+        }
+        Write-Host "`n武器券自检通过：exit=0" -ForegroundColor Green
     }
     'preview' {
         # 把程序化立绘导出成 4× 放大的 png（build/pixel_art_preview），用于挑图/给美术参照

@@ -1,4 +1,4 @@
-# Rogue Incremental Demo（肉鸽增量战斗原型 v7.8）
+# Rogue Incremental Demo（肉鸽增量战斗原型 v7.9）
 
 Godot 4.x + GDScript 实现的**肉鸽（roguelike）× 增量（incremental）**战斗原型：
 波次战斗 + 局内/局外双层成长 + Steering 高级移动 + 分层状态机 + 暂停/结算流程 +
@@ -12,6 +12,10 @@ Godot 4.x + GDScript 实现的**肉鸽（roguelike）× 增量（incremental）*
 3.5s 回血（15% / 30% 最大生命），**只有进入镜头视野才开始倒计时**，同名再拾取只刷新时间。
 **v7.8 新增感电传导**：激光命中有 25% 概率让目标定身 0.8s，并从每个被穿透命中的目标
 **各自**向 60px 内最近的未感电敌人跳 2 跳电弧（伤害 5 → 3 → 2）。
+**v7.9 新增武器专属强化券**：商店加入 3 张通用券（磨刀石 / 淬火锻柄 / 灵巧手套）与
+2 张专精券（弓的**火药囊**、激光的**避雷针**），**只强化买下时手持的那把武器**、每把武器限购一次；
+弓获得 45px / 40% 的命中爆裂，激光的感电与跳链可继续强化并各有封顶。每轮货摊**保底 1 张当前武器可用券**，
+已买过的券不会再刷给同一把武器。
 
 ---
 
@@ -37,6 +41,7 @@ powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1                # he
 powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode pixel   # 像素立绘自检（约 2s）
 powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode pickup  # 限时道具自检（v7.7，约 2s）
 powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode shock   # 感电传导自检（v7.8，约 2s）
+powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode goods   # 武器券自检（v7.9，约 3s）
 powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode preview # 导出立绘 PNG（挑图/给美术参照）
 powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode knife   # 白底大图 → 透明 PNG（v6.9 刀贴图）
 powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode editor  # 打开编辑器，按 F5 手动试玩
@@ -180,8 +185,8 @@ powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode export  # 导
 | 武器 | 类型 | 伤害（基础） | 射程 | 攻击间隔 | 形态 | DPS |
 |---|---|---|---|---|---|---|
 | 刀 | 近战 | **30**（原 15） | **51px**（原 35） | 0.6s | 朝鼠标的 **105°** 扇形（原 90°），可同时命中多个敌人 | 50 |
-| 弓 | 中远程 | **15**（原 9） | 220px | 0.4s | 箭矢投射物（可被障碍物挡下） + **±8° 软锁** + **后坐 26px/s** | 37.5 |
-| 激光 | 远程 | 5 | 450px | **0.22s**（原 0.15，按住连发） | 即时射线，**穿透 3 个**敌人 / 撞墙即停；25% 感电 + 每个穿透目标各自跳 2 链 | 22.7（单体） |
+| 弓 | 中远程 | **15**（原 9） | 220px | 0.4s | 箭矢投射物（可被障碍物挡下） + **±8° 软锁** + **后坐 26px/s** + 命中后 **45px / 40% 爆裂** | 37.5 |
+| 激光 | 远程 | 5 | 450px | **0.22s**（原 0.15，按住连发） | 即时射线，**穿透 3 个**敌人 / 撞墙即停；25% 感电 + 每个穿透目标各自跳 2 链（v7.9 可强化到 45% / 3 跳） | 22.7（单体） |
 
 - 三把武器是三个 `.tres`（`src/weapons/data/`），**数值只写在这里**，代码不做二次乘系数
 - 实际伤害 = 武器基础伤害 + `weapon_damage_bonus`（局内「磨砺利刃」与局外攻击等级带来的玩家攻击成长）
@@ -194,9 +199,12 @@ powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode export  # 导
 
 ### 局内成长（一次性，用本局金币）
 - **固定商人**站在出生点上方 `(0, -170)`：靠近（交互半径 92px）按 `E` 开摊，商店期间世界暂停、武器停火
-- 货摊固定 3 个货位，货物来自 `data/upgrades.json`（10 张：伤害、攻速、生命、移速、暴击、吸血、护甲、回复、治疗、冲刺冷却），按**稀有度加权**抽取（普通×6 / 稀有×3 / 史诗×1），且同摊不重复
+- 货摊固定 3 个货位，货物来自 `data/upgrades.json`（15 张：10 张通用 + 5 张 v7.9 武器券），按**稀有度加权**抽取（普通×6 / 稀有×3 / 史诗×1），且同摊不重复
+- **武器券保底（v7.9）**：每轮备货至少有 1 张当前手持武器**能用的券**；已经买给这把武器的券不会再出现，
+  换一把武器后可以重新买同名券（每把武器各自限购一次）
 - 货物价格只由货物本身决定，不随购买次数上涨；**付费刷新**价格 `5 → 10 → 15 …`（每次 +5），清波后归零，换波时整组重 roll 补货
 - 买过的货位显示"已售罄"，本波内不再补货；`1`/`2`/`3` 快捷购买，`E` 或 `ESC` 离开
+- 券不满足条件时按钮直接写明原因（`需要装备弓` / `已购 · 本武器` / `需要 N 金币`）；先校验再扣钱，**失败一定退款**
 
 ### 局外成长（跨局，用灵魂）
 - 结算公式：`灵魂 = 5 + wave*4 + 击杀数`
@@ -209,7 +217,7 @@ powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode export  # 导
 ```
 data/
   enemies.json            敌人原型（rank / 属性 / 颜色 / 形状 / AI / 解锁波次 / 权重）
-  upgrades.json           商人货池（含 rarity / cost / min_wave / weight）
+  upgrades.json           商人货池（含 rarity / cost / min_wave / weight；v7.9 增加 5 张武器券）
   pickups.json            限时道具（v7.7：刷新间隔 / 同屏上限 / 5 个 def 的数值与颜色）
 scenes/
   main.tscn               战场（Merchant/Units/Pickups/Obstacles/Walls + HUD + UI + Timer）
@@ -241,19 +249,19 @@ src/
   enemies/eye_palm.gd        百目魔掌：凝视（有视线才生效）减速 + 5 发小扇形点射
   enemies/filth_golem.gd     腐泥巨怪：150px 泥沼持续减速 + 重击叠减速
   enemies/raging_brain.gd    暴走脑髓：慢速追踪碎片 + 环形冲击 + 贴身击退
-  weapons/weapon_data.gd     武器 Resource（类型/伤害/射程/间隔/连发/颜色 + v7.8 感电/链参数）
-  weapons/weapon_manager.gd  挂玩家：左键攻击、右键/Q 切枪、激光按住连发、F 自动索敌、suppressed 禁火
+  weapons/weapon_data.gd     武器 Resource（类型/伤害/射程/间隔/连发/颜色 + v7.8 感电/链 + v7.9 爆裂/封顶）
+  weapons/weapon_manager.gd  挂玩家：左键攻击、右键/Q 切枪、激光按住连发、F 自动索敌、suppressed 禁火、v7.9 武器券状态
   weapons/melee_weapon.gd    刀：扇形范围瞬时判定（可多目标）+ 命中顿帧/震屏
   weapons/bow_weapon.gd      弓：±8° 软锁 + 后坐 + 发射 Arrow 投射物
   weapons/laser_weapon.gd    激光：穿透式空间射线查询（最多 3 个）+ 每个穿透目标独立感电/跳链
   weapons/laser_fx.gd        0.08s 渐隐射线绘制
   weapons/data/              knife.tres / bow.tres / laser.tres（只改数据即可调平衡）
-  weapons/projectile/        arrow.gd + arrow.tscn
+  weapons/projectile/        arrow.gd + arrow.tscn（v7.9 命中后爆裂 / 溅射）
   items/ projectile / pickup / timed_pickup / pickup_art / pickup_effects / pickup_spawner
-  fx/    combat_fx / damage_number / slash_fx / hit_spark_fx / shock_aura_fx / zap_arc_fx / zap_chain_fx
+  fx/    combat_fx / damage_number / slash_fx / hit_spark_fx / shock_aura_fx / zap_arc_fx / zap_chain_fx / blast_ring_fx
   fx/camera_shake.gd      相机震动（trauma 模型，挂在玩家 Camera2D）
   fx/hit_stop.gd          命中顿帧（time_scale 0.05× / 0.04s，三条硬规则见文件头）
-  shop/shop_manager.gd    商店逻辑：3 货位 / 售罄占位 / 付费刷新（5·N）/ 波次换货
+  shop/shop_manager.gd    商店逻辑：3 货位 / 售罄占位 / 付费刷新（5·N）/ 波次换货 / v7.9 券保底与退款
   world/merchant.gd       固定商人：光圈摊位程序化绘制 + 交互范围 + 按 E 开摊（可换 world/merchant.png）
   ui/    hud / shop_ui / pause_manager / pause_menu / run_summary / main_menu
 assets/
@@ -263,8 +271,9 @@ tests/
   pixel_art_test.tscn + .gd headless 像素立绘自检（贴图生成/数据映射/外观绑定/玩家立绘/分裂死亡）
   pickup_test.tscn + .gd   headless 限时道具自检（v7.7：视野门控/到期/刷新/商店独立/回血/武器射程/同屏上限）
   shock_chain_test.tscn + .gd headless 感电传导自检（v7.8：概率/链几何/Boss 规则/定身/多目标各自起链）
+  weapon_goods_test.tscn + .gd headless 武器券自检（v7.9：按武器隔离/限购/爆裂/感电封顶/商店保底与退款）
 tools/
-  run_tests.ps1            一键脚本（smoke / pixel / pickup / shock / preview / game / editor / export）
+  run_tests.ps1            一键脚本（smoke / pixel / pickup / shock / goods / preview / game / editor / export）
   export_pixel_art.gd      把程序化立绘导出成 4× 放大 png + 拼图（--script 运行）
   export_pickup_art.gd     把 5 个限时道具图标导出到 assets/pixel_mod/items/（v7.7）
 export_presets.cfg        Windows Desktop 导出预设（单文件 + 内嵌 pck）
@@ -450,6 +459,39 @@ powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode knife `
 `zap_chain()` 折线电弧；后者公开 `a / b` 局部坐标，自动化测试用 `host.to_global()` 反推，
 确保电弧起止点就是真实链跳位置。调平衡优先改 `chain_radius`（60→50），再改 `chain_max_jumps`
 （2→1），最后才动衰减。
+
+### 武器专属强化券（v7.9，`weapon_manager.gd` + `upgrades.json`）
+
+商店从"全局属性"扩展到"**针对手里这把武器**"的强化。核心约束只有一句：
+**只强化买下时手持的那把武器，绝不改共享的 `.tres`**。
+
+| 券 | 适用 | 效果 | 价格 | 封顶 |
+|---|---|---|---|---|
+| 磨刀石 | 任意武器 | 该武器伤害 **+15%** | 35 | — |
+| 淬火锻柄 | 任意武器 | 该武器射程 **+12%** | 30 | — |
+| 灵巧手套 | 任意武器 | 该武器攻速 **+10%** | 40 | — |
+| 火药囊 | **仅弓** | 爆裂半径 **+15px**、溅射倍率 **+15%** | 45 | 90px / 0.70 |
+| 避雷针 | **仅激光** | 感电概率 **+10%**、链半径 **+10px**、跳数 **+1** | 40 | 45% / 90px / 3 跳 |
+
+四条实现要点：
+
+1. **按武器隔离**：所有增量存在 `WeaponManager.weapon_mods[武器类型]` 的字典里
+   （`damage_bonus / range_bonus / rate_bonus / blast_* / shock_*`），`damage_for()`、
+   `current_range()`、`current_interval()` 都接受 `weapon_type` 参数。给刀买磨刀石后切到弓，
+   弓的伤害仍是 15；换回刀仍是 35。新开一局 = 新 `WeaponManager`，状态自然清零。
+2. **每把武器限购一次**：`coupon_purchases["Bow|blast_up"]` 这样的键记录购买；
+   `can_apply_coupon()` 先校验（不改状态），`apply_coupon()` 成功后才写记录。
+   商店 `restock()` 会把**当前武器已买过的券**从池子里排除，换武器后同名券可再次出现。
+3. **封顶不压基础**：`min(base + bonus, max(base, cap))`。所以把 `.tres` 的基础值调高到
+   超过 cap 时，封顶不会反而削弱武器；避雷针最多把感电推到 45%、链半径 90px、3 跳。
+4. **爆裂快照**：`BowWeapon.attack()` 在出箭瞬间把有效半径 / 溅射倍率写进 `Arrow`；
+   箭飞行途中再买火药囊，**这支箭仍按发射时数值结算**。命中主目标后 `_explode()` 只打
+   周围其他敌人（主目标绝不重复受伤），火花只给真正掉血的溅射目标，爆裂环半径 = 真实判定半径。
+
+商店侧：`GameData.roll_shop_stock(wave, count, "weapon_coupon", current_weapon, excluded_ids)`
+在正常加权抽取前先**保底放 1 张当前武器可用券**；`ShopManager.try_buy()` 先校验再扣钱，
+若扣费后应用失败（例如测试中手动换枪）会**原价退回**，不会吞金币。UI 会把
+`需要装备弓` / `已购 · 本武器` / `需要 N 金币` 直接写在按钮上。
 
 ### 背景 / 商人贴图钩子（v7.5；v7.6 地砖补程序化兜底）
 
@@ -650,6 +692,28 @@ powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode shock
 | 8. 乘区 | `damage_mult=2` 时直伤 10，链伤害 6 → 4（不再二次乘 2） |
 | 9. 多目标 | 3 个穿透直伤目标各 5，侧目标各 3，生成 **3 条独立链**，6 个目标全部感电 |
 
+### 5.6 headless 武器券自检（v7.9）
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode goods
+# 等价于：godot --headless --path . res://tests/weapon_goods_test.tscn
+```
+
+约 3 秒跑完，退出码 0 即通过；日志在 `user://weapon_goods_test_log.txt`。分七段：
+
+| 段 | 校验内容 |
+|---|---|
+| 1. 数据 | 5 张券都有 `tag=weapon_coupon` + `once_per_weapon`；火药囊限定弓且 `radius=15 / mult=0.15`；避雷针限定激光且 `shock=0.10 / radius=10 / jumps=1`；`bow.tres` 基础爆裂 45px / 0.40，`laser.tres` 三个 cap 正确 |
+| 2. 通用券 | 刀买磨刀石：刀 30→35，**弓仍 15**；再买同券被拒（`磨刀石已经强化过这刀了`）；淬火锻柄只把弓射程 220→246.4，刀射程不变；灵巧手套把刀间隔 0.600→0.545；切到弓可再买磨刀石，弓只吃自己的券，刀的 35 不被重复结算 |
+| 3. 弓爆裂 | 裸弓命中主目标 15 + 副目标 6（40%）；一次命中只生成 1 个 `fx_blast` 环，环半径 = 45；箭飞行中买火药囊，**这支箭仍是旧数值**；升级后主目标仍只吃一次 15、副目标 8（55%），环半径 = 60 |
+| 4. 爆裂封顶 | 用一张 `radius=500 / mult=10` 的测试券把有效值推到 90 / 0.70，验证封顶且不压 `.tres` 基础 |
+| 5. 避雷针 | 裸激光 25% / 60px / 2 跳 → 避雷针 35% / 70px / 3 跳；同激光不能重复买；4 个木桩排成 40px 直线，链伤害 `10→6→4→2` 且起点不掉血；封顶测试券把值锁在 45% / 90px / 3 跳 |
+| 6. 跨武器 | 避雷针在刀上返回 `需要装备激光`，火药囊在刀上返回 `需要装备弓` |
+| 7. 商店 | 波次 3 至少 1 张刀可用券；买下后金币按该券价格扣除（实测 `1000→965` 或 `1000→960`，取决于抽到磨刀石/灵巧手套）、购买记录写进 `Melee`、格子变售罄；连续 8 次刷新都不出现已购券、且每次都保底 1 张可用券；持刀买火药囊被拒且**不扣钱/不写记录**，换弓后可买；同一把弓第二次买被拒且不扣钱；0 金币买避雷针被拒、金币不被扣成负数 |
+
+> 这套测试的重点不是"数值对不对"，而是三条边界：**券跟着武器走、不污染共享 `.tres`；
+> 限购按武器各算一次；扣钱前必须已经确认能应用**。任何一条写漏，上面都有对应断言会红。
+
 ## 6. 常调参数速查
 
 | 想改什么 | 改哪里 |
@@ -666,6 +730,10 @@ powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode shock
 | 箭矢命中框 | `arrow.gd::HITBOX_MULT`（1.5；改的是 `duplicate()` 出来的副本，不动共享 sub-resource） |
 | 激光穿透个数 | `laser_weapon.gd::MAX_PIERCE`（默认 3；撞墙永远停，不受这个值影响） |
 | 感电概率 / 时长 / 链半径 / 跳数 / 衰减 | `src/weapons/data/laser.tres` 的 `shock_chance` / `shock_duration` / `chain_radius` / `chain_max_jumps` / `chain_falloff` |
+| 武器券效果 / 价格 / 适用武器 | `data/upgrades.json` 的 `effect` / `value` / `radius` / `mult` / `shock` / `jumps` / `cost` / `requires_weapon` |
+| 武器券封顶 | `.tres` 的 `shock_chance_cap` / `chain_radius_cap` / `chain_max_jumps_cap` / `blast_radius_cap` / `blast_mult_cap`（`weapon_manager.gd::effective_*` 读取） |
+| 弓爆裂基础值 | `bow.tres` 的 `explode_radius` / `explode_damage_mult` / `explode_color`（判定在 `arrow.gd::_explode`） |
+| 商店武器券保底 | `shop_manager.gd::restock()` 传入的 `weapon_coupon` 与 `game_data.gd::roll_shop_stock()` 的 `guarantee_tag` |
 | Boss 感电时长倍率 | `src/units/shock_status.gd::BOSS_DURATION_MULT`（默认 0.4，即 0.8→0.32s） |
 | 顿帧时长 / 强度 | `src/fx/hit_stop.gd::DEFAULT_DURATION`（0.04s）/ `DEFAULT_SCALE`（0.05）；调用点在刀/箭/激光的真命中分支 |
 | 减速 / 击退 | `unit_base.gd::apply_slow(mult, duration)`、`add_recoil(dir, force)`、`RECOIL_DECAY`（325px/s²）；Boss 侧参数在各自脚本的 `@export` |

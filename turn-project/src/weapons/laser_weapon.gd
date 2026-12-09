@@ -29,8 +29,8 @@ func attack(data: WeaponData, origin: Vector2, target_pos: Vector2) -> void:
 	var start := origin + dir * (player.body_radius + 2.0)
 	# v7.7：射程 / 伤害走 WeaponManager 乘区（大剑化把光束一起拉长）
 	var mgr := get_parent() as WeaponManager
-	var beam_range: float = mgr.current_range() if mgr != null else data.range_length
-	var hit_damage: int = mgr.damage_for(data.damage) if mgr != null else player.weapon_damage_for(data.damage)
+	var beam_range: float = mgr.current_range(data.weapon_type) if mgr != null else data.range_length
+	var hit_damage: int = mgr.damage_for(data.damage, data.weapon_type) if mgr != null else player.weapon_damage_for(data.damage)
 	var beam := _trace(start, start + dir * beam_range, dir)
 	var victims: Array = beam["victims"]
 	var end: Vector2 = beam["end"]
@@ -64,7 +64,13 @@ func _apply_shock(victim: UnitBase, data: WeaponData, dmg: int,
 		allow_chain: bool = true) -> bool:
 	if victim == null or not is_instance_valid(victim) or not victim.alive:
 		return false
-	if data == null or randf() >= clampf(data.shock_chance, 0.0, 1.0):
+	if data == null:
+		return false
+	var chance: float = data.shock_chance
+	var mgr := get_parent() as WeaponManager
+	if mgr != null:
+		chance = mgr.effective_shock_chance(data)
+	if randf() >= clampf(chance, 0.0, 1.0):
 		return false
 	var base_duration: float = maxf(0.0, data.shock_duration)
 	if base_duration <= 0.0:
@@ -89,13 +95,19 @@ func _chain_from(victim: UnitBase, data: WeaponData, dmg: int) -> void:
 		return
 	if data == null or player == null or not is_instance_valid(player):
 		return
-	if data.chain_radius <= 0.0 or data.chain_max_jumps <= 0:
+	var radius: float = data.chain_radius
+	var jumps: int = data.chain_max_jumps
+	var mgr := get_parent() as WeaponManager
+	if mgr != null:
+		radius = mgr.effective_chain_radius(data)
+		jumps = mgr.effective_chain_max_jumps(data)
+	if radius <= 0.0 or jumps <= 0:
 		return
 	var host := player.get_parent()
 	if host == null or not is_instance_valid(host):
 		return
 	ShockStatus.chain(host, victim, dmg, player,
-		data.chain_radius, data.chain_max_jumps, data.chain_falloff)
+		radius, jumps, data.chain_falloff)
 
 ## 穿透查询：返回 { victims: Array[UnitBase], end: Vector2 }
 ## end = 光束真正的终点（撞墙处 / 打空时的最大射程）

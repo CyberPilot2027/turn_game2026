@@ -37,8 +37,8 @@ func attack(data: WeaponData, origin: Vector2, target_pos: Vector2) -> void:
 	var half_arc := deg_to_rad(data.range_arc_deg) * 0.5
 	# v7.7：射程与伤害走 WeaponManager 乘区（大剑化同时放大判定弧、回放弧与伤害）
 	var mgr := get_parent() as WeaponManager
-	var reach: float = mgr.current_range() if mgr != null else data.range_length
-	var hit_damage: int = mgr.damage_for(data.damage) if mgr != null else player.weapon_damage_for(data.damage)
+	var reach: float = mgr.current_range(data.weapon_type) if mgr != null else data.range_length
+	var hit_damage: int = mgr.damage_for(data.damage, data.weapon_type) if mgr != null else player.weapon_damage_for(data.damage)
 	var hits: Array = []   ## ★ 判定真相：命中几何逐条记录，供 _sync_fx() 回放
 
 	for node in get_tree().get_nodes_in_group("enemies"):

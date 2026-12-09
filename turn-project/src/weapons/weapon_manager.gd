@@ -30,6 +30,19 @@ var range_mult: float = 1.0
 var damage_mult: float = 1.0
 var rate_bonus: float = 0.0
 
+## ============================================================
+## 武器券（v7.9）
+## ------------------------------------------------------------
+## 只存"某把武器"的增量，绝不改 WEAPONS 里共享的 .tres；
+## 新开一局 = 新 PlayerUnit = 新 WeaponManager，状态自然清零。
+## ============================================================
+const WEAPON_LABEL := {"Melee": "刀", "Bow": "弓", "Laser": "激光"}
+
+## "Melee"/"Bow"/"Laser" -> 增量字典
+var weapon_mods: Dictionary = {}
+## "Melee|weapon_damage" -> true（once_per_weapon 购买记录）
+var coupon_purchases: Dictionary = {}
+
 var _cooldown: float = 0.0
 var _is_firing: bool = false
 
@@ -51,27 +64,187 @@ func _ready() -> void:
 func get_current() -> WeaponData:
 	return WEAPONS[current_index]
 
-func current_range() -> float:
-	return get_current().range_length * range_mult
+func current_weapon_type() -> String:
+	return get_current().weapon_type
 
-## 武器实际伤害：基础值 → 玩家升级/局外成长 → 道具伤害乘区
+func weapon_label(weapon_type: String) -> String:
+	return String(WEAPON_LABEL.get(weapon_type, weapon_type))
+
+## 按类型取 WeaponData；未知/空串回落到当前武器
+func weapon_data_for(weapon_type: String) -> WeaponData:
+	if weapon_type.is_empty():
+		return get_current()
+	for w in WEAPONS:
+		if w.weapon_type == weapon_type:
+			return w
+	return get_current()
+
+func _resolve_weapon_type(weapon_type: String) -> String:
+	return get_current().weapon_type if weapon_type.is_empty() else weapon_type
+
+## 每武器的增量容器（首次访问时建全零字典）
+func _mod_for(weapon_type: String) -> Dictionary:
+	var wt := _resolve_weapon_type(weapon_type)
+	if not weapon_mods.has(wt):
+		weapon_mods[wt] = {
+			"damage_bonus": 0.0,
+			"range_bonus": 0.0,
+			"rate_bonus": 0.0,
+			"blast_radius_bonus": 0.0,
+			"blast_mult_bonus": 0.0,
+			"shock_bonus": 0.0,
+			"chain_radius_bonus": 0.0,
+			"chain_jumps_bonus": 0,
+		}
+	var mod: Dictionary = weapon_mods[wt]
+	return mod
+
+## 清空武器券状态（测试 / 重开一局复用同一个 PlayerUnit 时用）
+func reset_weapon_goods() -> void:
+	weapon_mods.clear()
+	coupon_purchases.clear()
+
+func current_range(weapon_type: String = "") -> float:
+	var wt := _resolve_weapon_type(weapon_type)
+	var data := weapon_data_for(wt)
+	var bonus := float(_mod_for(wt).get("range_bonus", 0.0))
+	return data.range_length * range_mult * (1.0 + bonus)
+
+## 武器实际伤害：基础值 → 玩家升级/局外成长 → 道具伤害乘区 → 当前武器券
 ## 暴击/吸血仍在 UnitBase.strike() 里结算，这里只放大"基础伤害"
-func damage_for(base_damage: float) -> int:
+func damage_for(base_damage: float, weapon_type: String = "") -> int:
+	var wt := _resolve_weapon_type(weapon_type)
 	var base: int = 1
 	if player != null and is_instance_valid(player):
 		base = player.weapon_damage_for(base_damage)
 	else:
 		base = maxi(1, int(round(base_damage)))
-	return maxi(1, int(round(float(base) * damage_mult)))
+	var bonus := float(_mod_for(wt).get("damage_bonus", 0.0))
+	return maxi(1, int(round(float(base) * damage_mult * (1.0 + bonus))))
 
 ## 实际攻击间隔：武器基础间隔 / 玩家攻速倍率（三把武器同时变快）
 ## 下限 0.06s：防止攻速叠满后一帧内无限次攻击
 ## v7.7：rate = 商店攻速 + 道具攻速（相加而不是覆盖，到期只减 rate_bonus）
-func current_interval() -> float:
+## v7.9：再叠加当前武器券的攻速，只影响这把武器
+func current_interval(weapon_type: String = "") -> float:
+	var wt := _resolve_weapon_type(weapon_type)
 	var rate: float = 1.0
 	if player != null and is_instance_valid(player):
 		rate = player.attack_rate_mult + rate_bonus
-	return maxf(0.06, get_current().attack_interval / maxf(0.25, rate))
+	rate += float(_mod_for(wt).get("rate_bonus", 0.0))
+	return maxf(0.06, weapon_data_for(wt).attack_interval / maxf(0.25, rate))
+
+# ============================================================
+# 武器券：校验 / 应用 / 有效值
+# ============================================================
+func coupon_id(item: Dictionary) -> String:
+	return String(item.get("id", ""))
+
+func is_coupon(item: Dictionary) -> bool:
+	return not String(item.get("effect", "")).is_empty()
+
+func coupon_requires_weapon(item: Dictionary) -> String:
+	return String(item.get("requires_weapon", ""))
+
+func coupon_owned(id: String, weapon_type: String = "") -> bool:
+	var wt := _resolve_weapon_type(weapon_type)
+	return bool(coupon_purchases.get("%s|%s" % [wt, id], false))
+
+## 返回 { ok: bool, reason: String }；不扣钱、不改状态，商店先校验再扣费。
+func can_apply_coupon(item: Dictionary, weapon_type: String = "") -> Dictionary:
+	var wt := _resolve_weapon_type(weapon_type)
+	if item.is_empty():
+		return {"ok": false, "reason": "无效货物"}
+	var effect := String(item.get("effect", ""))
+	if effect.is_empty():
+		return {"ok": false, "reason": "这不是武器券"}
+	var need := coupon_requires_weapon(item)
+	if not need.is_empty() and need != wt:
+		return {"ok": false, "reason": "需要装备%s" % weapon_label(need)}
+	var id := coupon_id(item)
+	if bool(item.get("once_per_weapon", false)) and coupon_owned(id, wt):
+		return {"ok": false, "reason": "%s已经强化过这%s了" % [
+			String(item.get("title", "这张券")), weapon_label(wt)]}
+	return {"ok": true, "reason": ""}
+
+## 应用一张武器券（成功才写购买记录）
+func apply_coupon(item: Dictionary, weapon_type: String = "") -> Dictionary:
+	var wt := _resolve_weapon_type(weapon_type)
+	var check := can_apply_coupon(item, wt)
+	if not bool(check.get("ok", false)):
+		return check
+	var effect := String(item.get("effect", ""))
+	var value := float(item.get("value", 0.0))
+	var mod := _mod_for(wt)
+	match effect:
+		"weapon_damage":
+			mod["damage_bonus"] = float(mod.get("damage_bonus", 0.0)) + value
+		"weapon_range":
+			mod["range_bonus"] = float(mod.get("range_bonus", 0.0)) + value
+		"weapon_rate":
+			mod["rate_bonus"] = float(mod.get("rate_bonus", 0.0)) + value
+		"blast_up":
+			if wt != "Bow":
+				return {"ok": false, "reason": "火药囊只能用于弓"}
+			mod["blast_radius_bonus"] = float(mod.get("blast_radius_bonus", 0.0)) \
+				+ float(item.get("radius", 0.0))
+			mod["blast_mult_bonus"] = float(mod.get("blast_mult_bonus", 0.0)) \
+				+ float(item.get("mult", 0.0))
+		"zap_up":
+			if wt != "Laser":
+				return {"ok": false, "reason": "避雷针只能用于激光"}
+			mod["shock_bonus"] = float(mod.get("shock_bonus", 0.0)) \
+				+ float(item.get("shock", 0.0))
+			mod["chain_radius_bonus"] = float(mod.get("chain_radius_bonus", 0.0)) \
+				+ float(item.get("radius", 0.0))
+			mod["chain_jumps_bonus"] = int(mod.get("chain_jumps_bonus", 0)) \
+				+ int(item.get("jumps", 0))
+		_:
+			return {"ok": false, "reason": "未知武器券效果：%s" % effect}
+	if bool(item.get("once_per_weapon", false)):
+		coupon_purchases["%s|%s" % [wt, coupon_id(item)]] = true
+	return {"ok": true, "reason": "", "effect": effect, "weapon_type": wt}
+
+## 爆裂有效半径：基础 + 火药囊，封顶但绝不压低于 .tres 的基础值
+func effective_explode_radius(data: WeaponData) -> float:
+	if data == null:
+		return 0.0
+	var base := maxf(0.0, data.explode_radius)
+	var bonus := float(_mod_for(data.weapon_type).get("blast_radius_bonus", 0.0))
+	var cap := maxf(base, data.blast_radius_cap)
+	return minf(base + bonus, cap)
+
+func effective_explode_mult(data: WeaponData) -> float:
+	if data == null:
+		return 0.0
+	var base := maxf(0.0, data.explode_damage_mult)
+	var bonus := float(_mod_for(data.weapon_type).get("blast_mult_bonus", 0.0))
+	var cap := maxf(base, data.blast_mult_cap)
+	return minf(base + bonus, cap)
+
+func effective_shock_chance(data: WeaponData) -> float:
+	if data == null:
+		return 0.0
+	var base := clampf(data.shock_chance, 0.0, 1.0)
+	var bonus := float(_mod_for(data.weapon_type).get("shock_bonus", 0.0))
+	var cap := clampf(maxf(base, data.shock_chance_cap), 0.0, 1.0)
+	return clampf(base + bonus, 0.0, cap)
+
+func effective_chain_radius(data: WeaponData) -> float:
+	if data == null:
+		return 0.0
+	var base := maxf(0.0, data.chain_radius)
+	var bonus := float(_mod_for(data.weapon_type).get("chain_radius_bonus", 0.0))
+	var cap := maxf(base, data.chain_radius_cap)
+	return minf(base + bonus, cap)
+
+func effective_chain_max_jumps(data: WeaponData) -> int:
+	if data == null:
+		return 0
+	var base := maxi(0, data.chain_max_jumps)
+	var bonus := int(_mod_for(data.weapon_type).get("chain_jumps_bonus", 0))
+	var cap := maxi(base, data.chain_max_jumps_cap)
+	return clampi(base + bonus, 0, cap)
 
 func switch_weapon() -> WeaponData:
 	return select_weapon((current_index + 1) % WEAPONS.size())

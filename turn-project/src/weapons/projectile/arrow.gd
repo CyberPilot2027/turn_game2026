@@ -13,6 +13,15 @@ const HITBOX_MULT := 1.5
 @export var damage: int = 15
 @export var color: Color = Color(0.95, 0.72, 0.32)
 
+## v7.9 爆裂：命中主目标后对周围敌人造成 damage × blast_damage_mult 的溅射。
+## 0 表示不爆裂（出箭瞬间由 BowWeapon 从 WeaponManager 的有效值快照进来）。
+@export var blast_radius: float = 0.0
+@export var blast_damage_mult: float = 0.0
+@export var blast_color: Color = Color(1.0, 0.62, 0.30)
+
+## 爆裂溅射的火花统一用金色，和暖橙爆裂环区分开
+const BLAST_SPARK_COLOR := Color(1.0, 0.84, 0.32)
+
 var direction: Vector2 = Vector2.RIGHT
 var attacker: UnitBase = null
 
@@ -54,12 +63,15 @@ func _on_body_entered(body: Node) -> void:
 		_hit = true
 		var victim := body as UnitBase
 		if victim != null and victim.alive:
+			var hit_pos: Vector2 = victim.global_position
 			if attacker != null and is_instance_valid(attacker):
 				attacker.strike(victim, damage)
 			else:
 				victim.take_damage(damage, false)
 			# v7.1：火花只在"真受伤"的这一下生成，位置 = 受害者本体
-			CombatFx.hit_spark(get_parent(), victim.global_position, color)
+			CombatFx.hit_spark(get_parent(), hit_pos, color)
+			# v7.9：主目标结算后爆炸；主目标不会吃第二次伤害
+			_explode(victim, hit_pos)
 			# v7.2/v7.3：箭是"重击"，给一点震屏 + 极短顿帧（打墙没有）
 			CameraShake.add_trauma(0.06)
 			HitStop.freeze(0.03)
@@ -71,6 +83,37 @@ func _on_body_entered(body: Node) -> void:
 	if static_body != null and (static_body.collision_layer & 4) != 0:
 		_hit = true
 		queue_free()
+
+## 爆裂结算：主目标已被箭矢结算，这里只打周围其他敌人（含 Boss）。
+## 特效 = 判定回放：圆环按真实 blast_radius 画，火花只给真正掉血的溅射目标。
+func _explode(primary: UnitBase, center: Vector2) -> void:
+	if blast_radius <= 0.0 or blast_damage_mult <= 0.0:
+		return
+	var host := get_parent()
+	if host == null:
+		return
+	CombatFx.blast_ring(host, center, blast_color, blast_radius)
+	var splash_damage := maxi(1, int(round(float(damage) * blast_damage_mult)))
+	var splashed := 0
+	for node in get_tree().get_nodes_in_group("enemies"):
+		if not (node is UnitBase):
+			continue
+		var enemy := node as UnitBase
+		if enemy == primary or not is_instance_valid(enemy) or not enemy.alive:
+			continue
+		if center.distance_to(enemy.global_position) > blast_radius + enemy.body_radius:
+			continue
+		var before := enemy.current_hp
+		if attacker != null and is_instance_valid(attacker):
+			attacker.strike(enemy, splash_damage)
+		else:
+			enemy.take_damage(splash_damage, false)
+		var lost := before - enemy.current_hp
+		if lost > 0:
+			splashed += 1
+			CombatFx.hit_spark(host, enemy.global_position, BLAST_SPARK_COLOR)
+	if splashed > 0:
+		CameraShake.add_trauma(0.03)
 
 func _draw() -> void:
 	var c := color.lightened(0.15)

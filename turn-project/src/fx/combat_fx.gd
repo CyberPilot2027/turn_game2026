@@ -10,6 +10,7 @@ const BUFF_RING_SCRIPT := preload("res://src/fx/buff_ring_fx.gd")
 const SHOCK_AURA_SCRIPT := preload("res://src/fx/shock_aura_fx.gd")
 const ZAP_ARC_SCRIPT := preload("res://src/fx/zap_arc_fx.gd")
 const ZAP_CHAIN_SCRIPT := preload("res://src/fx/zap_chain_fx.gd")
+const BLAST_RING_SCRIPT := preload("res://src/fx/blast_ring_fx.gd")
 
 ## 感电统一色：主目标电弧 / 链电弧 / 光环共用，避免三处颜色漂移
 const SHOCK_COLOR := Color(1.0, 0.86, 0.25)
@@ -67,6 +68,15 @@ static func buff_ring(host: Node, world_pos: Vector2, color: Color, radius: floa
 	if host == null or not is_instance_valid(host):
 		return
 	var fx: Node2D = BUFF_RING_SCRIPT.new()
+	host.add_child(fx)
+	fx.global_position = world_pos
+	fx.setup(color, radius)
+
+## v7.9 弓爆裂：暖橙扩散圆环（半径 = 真实溅射半径）
+static func blast_ring(host: Node, world_pos: Vector2, color: Color, radius: float) -> void:
+	if host == null or not is_instance_valid(host):
+		return
+	var fx: Node2D = BLAST_RING_SCRIPT.new()
 	host.add_child(fx)
 	fx.global_position = world_pos
 	fx.setup(color, radius)

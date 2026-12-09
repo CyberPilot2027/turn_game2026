@@ -9,6 +9,12 @@
     { "id": "armor",       "title": "硬化皮肤", "desc": "受到伤害 -6%",         "stat": "armor",        "value": 0.06,  "cost": 11, "min_wave": 2, "weight": 6.0,  "rarity": "Common" },
     { "id": "regen",       "title": "缓慢再生", "desc": "每秒回复 +0.6 生命",   "stat": "regen",        "value": 0.6,   "cost": 10, "min_wave": 2, "weight": 6.0,  "rarity": "Common" },
     { "id": "dash",        "title": "疾影步",   "desc": "冲刺冷却 -15%",        "stat": "dash",         "value": 0.15,  "cost": 8,  "min_wave": 2, "weight": 5.0,  "rarity": "Common" },
-    { "id": "lifesteal",   "title": "汲取之刃", "desc": "吸血 +4%",             "stat": "lifesteal",    "value": 0.04,  "cost": 12, "min_wave": 3, "weight": 5.0,  "rarity": "Epic" }
+    { "id": "lifesteal",   "title": "汲取之刃", "desc": "吸血 +4%",             "stat": "lifesteal",    "value": 0.04,  "cost": 12, "min_wave": 3, "weight": 5.0,  "rarity": "Epic" },
+
+    { "id": "weapon_damage", "title": "磨刀石",   "desc": "当前武器伤害 +15%",              "effect": "weapon_damage", "value": 0.15, "cost": 35, "min_wave": 2, "weight": 7.0, "rarity": "Rare",  "tag": "weapon_coupon", "once_per_weapon": true, "requires_weapon": "" },
+    { "id": "weapon_range",  "title": "淬火锻柄", "desc": "当前武器射程 +12%",              "effect": "weapon_range",  "value": 0.12, "cost": 30, "min_wave": 2, "weight": 6.0, "rarity": "Rare",  "tag": "weapon_coupon", "once_per_weapon": true, "requires_weapon": "" },
+    { "id": "weapon_rate",   "title": "灵巧手套", "desc": "当前武器攻速 +10%",              "effect": "weapon_rate",   "value": 0.10, "cost": 40, "min_wave": 2, "weight": 5.0, "rarity": "Rare",  "tag": "weapon_coupon", "once_per_weapon": true, "requires_weapon": "" },
+    { "id": "blast_up",      "title": "火药囊",   "desc": "弓：爆裂范围 +15px / 溅射 +15%", "effect": "blast_up",      "value": 1.0,  "cost": 45, "min_wave": 2, "weight": 4.0, "rarity": "Epic",  "tag": "weapon_coupon", "once_per_weapon": true, "requires_weapon": "Bow",    "radius": 15.0, "mult": 0.15 },
+    { "id": "zap_up",        "title": "避雷针",   "desc": "激光：感电 +10% / 链半径 +10 / 跳数 +1", "effect": "zap_up", "value": 1.0, "cost": 40, "min_wave": 2, "weight": 4.0, "rarity": "Epic", "tag": "weapon_coupon", "once_per_weapon": true, "requires_weapon": "Laser", "shock": 0.10, "radius": 10.0, "jumps": 1 }
   ]
 }
