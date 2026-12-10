@@ -1,0 +1,15 @@
+{
+  "meta": {
+    "max_level": 1000,
+    "ad_per_level": 1.5,
+    "ad_softcap_level": 100,
+    "ad_softcap_factor": 0.5,
+    "cost_base": 5,
+    "cost_per_10_levels": 1
+  },
+  "crit": {
+    "Melee": { "rate": 0.20, "damage_mult": 3.00 },
+    "Bow":   { "rate": 0.05, "damage_mult": 2.00 },
+    "Laser": { "rate": 0.05, "damage_mult": 1.50 }
+  }
+}

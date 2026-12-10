@@ -9,6 +9,8 @@ const MAX_LIFE := 0.15
 
 ## 公开字段：自动化测试核对"火花色 = 武器色"
 var spark_color: Color = Color.WHITE
+## v7.6：暴击火花放大倍率（1.0 = 普通命中）
+var spark_scale: float = 1.0
 
 var _life: float = 0.0
 
@@ -16,8 +18,10 @@ func _ready() -> void:
 	add_to_group("fx_spark")
 	z_index = 22
 
-func setup(color: Color) -> void:
+func setup(color: Color, scale_mult: float = 1.0) -> void:
 	spark_color = color.lightened(0.45)
+	spark_scale = maxf(0.1, scale_mult)
+	scale = Vector2.ONE * spark_scale
 	queue_redraw()
 
 func _process(delta: float) -> void:

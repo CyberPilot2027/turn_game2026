@@ -1,4 +1,4 @@
-# Rogue Incremental Demo（肉鸽增量战斗原型 v7.9）
+# Rogue Incremental Demo（肉鸽增量战斗原型 v7.9 + v7.6 回填）
 
 Godot 4.x + GDScript 实现的**肉鸽（roguelike）× 增量（incremental）**战斗原型：
 波次战斗 + 局内/局外双层成长 + Steering 高级移动 + 分层状态机 + 暂停/结算流程 +
@@ -16,6 +16,10 @@ Godot 4.x + GDScript 实现的**肉鸽（roguelike）× 增量（incremental）*
 2 张专精券（弓的**火药囊**、激光的**避雷针**），**只强化买下时手持的那把武器**、每把武器限购一次；
 弓获得 45px / 40% 的命中爆裂，激光的感电与跳链可继续强化并各有封顶。每轮货摊**保底 1 张当前武器可用券**，
 已买过的券不会再刷给同一把武器。
+**v7.6 回填**：三把武器各自独立暴击（刀 20% / 3.0×、弓 5% / 2.0×、激光 5% / 1.5×，
+弓在出箭瞬间快照；**溅射与感电链永不暴击**），局外永久攻击改为 **AD**（每级 +1.5，
+100 级后软衰减、1000 级封顶 825 AD），AD 在 `weapon_damage_for()` 里并入加法区，
+因此局内升级 / 武器券 / 道具乘区都会把它一起放大。数值集中在 `data/meta.json`。
 
 ---
 
@@ -42,6 +46,7 @@ powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode pixel   # 像
 powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode pickup  # 限时道具自检（v7.7，约 2s）
 powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode shock   # 感电传导自检（v7.8，约 2s）
 powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode goods   # 武器券自检（v7.9，约 3s）
+powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode crit    # 局外 AD / 武器暴击自检（v7.6，约 3s）
 powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode preview # 导出立绘 PNG（挑图/给美术参照）
 powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode knife   # 白底大图 → 透明 PNG（v6.9 刀贴图）
 powershell -ExecutionPolicy Bypass -File tools\run_tests.ps1 -Mode editor  # 打开编辑器，按 F5 手动试玩

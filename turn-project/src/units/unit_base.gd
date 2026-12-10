@@ -475,7 +475,7 @@ func spawn_bullet(dir: Vector2, dmg: int, speed: float, color: Color,
 		p.set_meta("turn_rate", turn_rate)
 	return p
 
-## 外部伤害入口（武器系统 / 箭矢）：按基础值结算暴击、吸血与打击感
+## 外部伤害入口（武器系统 / 箭矢）：保留旧签名 —— 通用暴击掷点后交给 strike_with
 func strike(victim: UnitBase, base_damage: int) -> void:
 	if victim == null or not is_instance_valid(victim) or not victim.alive:
 		return
@@ -483,14 +483,28 @@ func strike(victim: UnitBase, base_damage: int) -> void:
 	var dmg := base_damage
 	if is_crit:
 		dmg = maxi(1, int(round(float(base_damage) * crit_mult)))
+	strike_with(victim, dmg, is_crit)
+
+## 已算好暴击结果的结算入口（v7.6）：武器侧掷点，这里不再掷，避免双暴击。
+## damage 是最终伤害（已含暴击倍率）；is_crit 只影响表现（金色数字 / 音效 / 火花 / 震屏）。
+func strike_with(victim: UnitBase, damage: int, is_crit: bool = false) -> void:
+	if victim == null or not is_instance_valid(victim) or not victim.alive:
+		return
+	var dmg := maxi(1, damage)
+	if is_crit:
 		CameraShake.add_trauma(0.16)
+		CritSystem.debug_crit_count += 1
+		var host := victim.get_parent()
+		if host != null:
+			CritSystem.crit_fx(host, victim.global_position)
 	victim.take_damage(dmg, is_crit)
 	if lifesteal > 0.0:
 		heal(int(ceil(float(dmg) * lifesteal)))
 
-## 武器基础伤害 → 实际伤害：叠加局内升级与局外攻击力成长（weapon_damage_bonus）
+## 武器基础伤害 → 实际伤害：叠加局内升级、局外攻击力成长与局外 AD（v7.6，加法区）
+## AD 在这里并入，因此暴击 / 武器券 / 道具乘区都会对 AD 一起放大（先加后乘）。
 func weapon_damage_for(base_damage: float) -> int:
-	return maxi(1, int(round(base_damage)) + weapon_damage_bonus)
+	return maxi(1, int(round(base_damage)) + weapon_damage_bonus + int(round(MetaAD.total_ad())))
 
 # ============================================================
 # 受伤 / 治疗 / 死亡

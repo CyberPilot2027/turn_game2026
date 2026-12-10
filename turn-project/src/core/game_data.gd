@@ -5,10 +5,29 @@ extends RefCounted
 const ENEMY_PATH := "res://data/enemies.json"
 const UPGRADE_PATH := "res://data/upgrades.json"
 const PICKUP_PATH := "res://data/pickups.json"
+const META_PATH := "res://data/meta.json"
 
 static var _enemies: Dictionary = {}
 static var _upgrades: Array = []
 static var _pickup_cfg: Dictionary = {}
+static var _meta_cfg: Dictionary = {}
+
+## data/meta.json 缺失 / 改坏时的兜底：数值与仓库里的 JSON 保持一致
+const DEFAULT_META := {
+	"meta": {
+		"max_level": 1000,
+		"ad_per_level": 1.5,
+		"ad_softcap_level": 100,
+		"ad_softcap_factor": 0.5,
+		"cost_base": 5,
+		"cost_per_10_levels": 1,
+	},
+	"crit": {
+		"Melee": { "rate": 0.20, "damage_mult": 3.0 },
+		"Bow": { "rate": 0.05, "damage_mult": 2.0 },
+		"Laser": { "rate": 0.05, "damage_mult": 1.5 },
+	},
+}
 
 ## 全部敌人原型（id -> 字典）
 static func enemies() -> Dictionary:
@@ -94,6 +113,38 @@ static func pickup_def(id: String) -> Dictionary:
 ## 清缓存：改完 JSON 热重载 / 测试里换配置时用
 static func clear_pickup_cache() -> void:
 	_pickup_cfg.clear()
+
+## ============================================================
+## 局外 AD / 武器暴击（v7.6）
+## ------------------------------------------------------------
+## 全部数值在 data/meta.json；文件缺失/改坏时用 DEFAULT_META，
+## 主流程照常可跑（只是回到内置数值），绝不因数据补丁崩游戏。
+## ============================================================
+static func meta_cfg() -> Dictionary:
+	if _meta_cfg.is_empty():
+		var parsed: Variant = _load_json(META_PATH)
+		_meta_cfg = DEFAULT_META.duplicate(true)
+		if parsed is Dictionary:
+			for section in ["meta", "crit"]:
+				var src: Variant = (parsed as Dictionary).get(section, null)
+				if not (src is Dictionary):
+					continue
+				var dst: Dictionary = _meta_cfg[section]
+				for key in (src as Dictionary).keys():
+					dst[key] = (src as Dictionary)[key]
+				_meta_cfg[section] = dst
+	return _meta_cfg
+
+## 某把武器的暴击配置；未知类型回落到 5% / 1.5 倍
+static func crit_cfg(weapon_type: String) -> Dictionary:
+	var all_crit: Dictionary = meta_cfg().get("crit", {})
+	var d: Variant = all_crit.get(weapon_type, null)
+	if d is Dictionary:
+		return d
+	return { "rate": 0.05, "damage_mult": 1.5 }
+
+static func clear_meta_cache() -> void:
+	_meta_cfg.clear()
 
 ## ============================================================
 ## 商店 / 稀有度（v5.0）：固定商人的 3 件货物按稀有度加权抽

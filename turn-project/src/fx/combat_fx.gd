@@ -55,13 +55,14 @@ static func slash_arc(host: Node, world_pos: Vector2, center_angle: float, half_
 	s.setup_arc(center_angle, half_arc, radius, color, alpha)
 
 ## 命中火花：位置必须是真实受击点；没打中就不该有
-static func hit_spark(host: Node, world_pos: Vector2, color: Color) -> void:
+## v7.6：scale_mult 给暴击用（金色 + 放大），普通命中保持 1.0
+static func hit_spark(host: Node, world_pos: Vector2, color: Color, scale_mult: float = 1.0) -> void:
 	if host == null or not is_instance_valid(host):
 		return
 	var fx: Node2D = HIT_SPARK_SCRIPT.new()
 	host.add_child(fx)
 	fx.global_position = world_pos
-	fx.setup(color)
+	fx.setup(color, scale_mult)
 
 ## v7.7 拾取强化：扩散圆环（位置 = 道具被拾取处）
 static func buff_ring(host: Node, world_pos: Vector2, color: Color, radius: float = 90.0) -> void:

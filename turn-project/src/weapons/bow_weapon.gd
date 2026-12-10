@@ -7,6 +7,7 @@ extends Node2D
 ##   2. 箭速 ×1.25：预瞄距离缩短，移动靶更好打
 ##   3. 后坐：射击瞬间把玩家往后推 26px/s（0.08s 内回到原速），有"放箭"的分量
 ## 伤害/命中框的数值在 bow.tres 与 arrow.gd（箭矢自身 1.5× 命中框）
+## v7.6：暴击率 / 倍率与爆裂参数一起在出箭瞬间快照，飞行途中不再受属性变化影响
 
 const ARROW_SCENE := preload("res://src/weapons/projectile/arrow.tscn")
 ## 620 × 1.25：完整射程 220px 的飞行时间从 0.35s 压到 0.28s
@@ -40,6 +41,9 @@ func attack(data: WeaponData, origin: Vector2, target_pos: Vector2) -> void:
 	arrow.blast_radius = mgr.effective_explode_radius(data) if mgr != null else data.explode_radius
 	arrow.blast_damage_mult = mgr.effective_explode_mult(data) if mgr != null else data.explode_damage_mult
 	arrow.blast_color = data.explode_color
+	# v7.6：暴击在出箭瞬间快照（5% / 2.0× + 玩家通用暴击），溅射不暴击
+	arrow.crit_rate = CritSystem.rate_for(mgr, data.weapon_type) if mgr != null else 0.0
+	arrow.crit_mult = CritSystem.mult_for(data.weapon_type) if mgr != null else 1.0
 	# 挂到世界层（Units）而不是玩家身上：箭矢不跟随玩家移动，且随场景一起释放
 	var host := player.get_parent()
 	host.add_child(arrow)

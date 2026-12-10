@@ -88,12 +88,25 @@ func meta_level(kind: String) -> int:
 		"attack": return meta_attack_level
 		"hp": return meta_hp_level
 		"speed": return meta_speed_level
+		"ad": return MetaAD.level
 	return 0
 
+## 局外 AD 的成本曲线：cost_base + floor(level / 10) × cost_per_10_levels
+## 1000 级总投入约 5.5 万灵魂（旧的 10 + 12×level 在 1000 级会要 600 万）
+func _ad_cost(level: int) -> int:
+	var cfg: Dictionary = GameData.meta_cfg().get("meta", {})
+	var base := int(cfg.get("cost_base", 5))
+	var step := int(cfg.get("cost_per_10_levels", 1))
+	return maxi(1, base + int(maxi(0, level) / 10) * step)
+
 func meta_cost(kind: String) -> int:
+	if kind == "ad":
+		return _ad_cost(MetaAD.level)
 	return META_BASE_COST + meta_level(kind) * META_COST_STEP
 
 func meta_maxed(kind: String) -> bool:
+	if kind == "ad":
+		return MetaAD.level >= MetaAD.max_level()
 	return meta_level(kind) >= META_MAX_LEVEL
 
 ## 消耗灵魂购买一级永久强化
@@ -108,6 +121,7 @@ func buy_meta(kind: String) -> bool:
 		"attack": meta_attack_level += 1
 		"hp": meta_hp_level += 1
 		"speed": meta_speed_level += 1
+		"ad": MetaAD.add_level(1)
 		_:
 			souls += cost
 			return false
@@ -173,6 +187,7 @@ func save_meta() -> void:
 	cfg.set_value("meta", "attack_level", meta_attack_level)
 	cfg.set_value("meta", "hp_level", meta_hp_level)
 	cfg.set_value("meta", "speed_level", meta_speed_level)
+	cfg.set_value("meta", "ad_level", MetaAD.level)
 	cfg.set_value("meta", "best_wave", best_wave)
 	cfg.set_value("meta", "total_runs", total_runs)
 	var err := cfg.save(SAVE_PATH)
@@ -187,5 +202,6 @@ func load_meta() -> void:
 	meta_attack_level = int(cfg.get_value("meta", "attack_level", 0))
 	meta_hp_level = int(cfg.get_value("meta", "hp_level", 0))
 	meta_speed_level = int(cfg.get_value("meta", "speed_level", 0))
+	MetaAD.level = clampi(int(cfg.get_value("meta", "ad_level", 0)), 0, MetaAD.max_level())
 	best_wave = int(cfg.get_value("meta", "best_wave", 0))
 	total_runs = int(cfg.get_value("meta", "total_runs", 0))

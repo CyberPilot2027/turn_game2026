@@ -35,7 +35,13 @@ func attack(data: WeaponData, origin: Vector2, target_pos: Vector2) -> void:
 	var victims: Array = beam["victims"]
 	var end: Vector2 = beam["end"]
 	for v in victims:
-		player.strike(v as UnitBase, hit_damage)
+		var victim := v as UnitBase
+		if victim == null:
+			continue
+		# v7.6：每个被光束命中的目标各自掷暴击（5% / 1.5×），穿透不共享一次掷点
+		var res: Array = CritSystem.roll(mgr, data.weapon_type, hit_damage) if mgr != null \
+			else CritSystem.roll_values(0.0, 1.0, hit_damage)
+		player.strike_with(victim, int(res[0]), bool(res[1]))
 
 	# v7.8 感电传导：每个被穿透命中的目标独立掷感电，并各自起一条链。
 	# 先结算所有直伤 + 所有感电状态，再统一跳链 —— 避免 A 的链先把 B 感电，

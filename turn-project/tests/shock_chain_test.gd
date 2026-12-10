@@ -159,6 +159,9 @@ func _restore_laser() -> void:
 	_reset_laser()
 
 func _reset_player_combat() -> void:
+	# v7.6：链伤害做精确断言 —— 关掉武器暴击、局外 AD 归零
+	CritSystem.enabled = false
+	MetaAD.level = 0
 	_player.clear_shock()
 	_player.crit_chance = 0.0
 	_player.lifesteal = 0.0

@@ -86,8 +86,8 @@ static func chain(
 		var next_pos: Vector2 = next.global_position
 		current_dmg = maxi(1, int(round(float(current_dmg) * clampf(falloff, 0.05, 1.0))))
 
-		# 走 player.strike：暴击 / 吸血 / 伤害数字与直伤共用同一套结算
-		owner_unit.strike(next, current_dmg)
+		# 走 player.strike_with(false)：吸血 / 伤害数字与直伤共用，但链伤害永不暴击（v7.6）
+		owner_unit.strike_with(next, current_dmg, false)
 		# 链上目标必定感电：使用主目标的基础时长，Boss 再按 0.4 缩短
 		ShockStatus.apply_scaled(next, base_duration)
 		CombatFx.zap_chain(host, current.global_position, next_pos)

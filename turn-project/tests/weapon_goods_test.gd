@@ -95,6 +95,9 @@ func _freeze_combat() -> void:
 	await _clear_enemies()
 
 func _sanitize_player() -> void:
+	# v7.6：本测试做精确伤害断言 —— 关掉新武器暴击、把局外 AD 归零
+	CritSystem.enabled = false
+	MetaAD.level = 0
 	_player.crit_chance = 0.0
 	_player.lifesteal = 0.0
 	_player.weapon_damage_bonus = 0

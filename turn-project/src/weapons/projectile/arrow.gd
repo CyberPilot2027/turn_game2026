@@ -1,9 +1,11 @@
 class_name Arrow
 extends Area2D
-## 弓箭投射物：直线飞行，命中敌人结算伤害（走攻击者的 strike，含暴击/吸血）
+## 弓箭投射物：直线飞行，命中敌人结算伤害（走攻击者的 strike_with，含暴击/吸血）
 ## 命中障碍物/墙则立即消失；超过最大射程自动回收
 ##
 ## v7.2：命中框 ×1.5（视觉只有 16×5，判定太细会出现"箭头明明插进怪里却没伤害"）
+## v7.6：暴击率 / 倍率在出箭瞬间由 BowWeapon 快照进来 —— 飞行途中换武器或
+##       重买券都不会改写这支箭；爆裂溅射永远不暴击（显式传 false）。
 
 ## 命中框放大倍率（RectangleShape2D 16×5 → 24×7.5）
 const HITBOX_MULT := 1.5
@@ -12,6 +14,10 @@ const HITBOX_MULT := 1.5
 @export var max_range: float = 220.0
 @export var damage: int = 15
 @export var color: Color = Color(0.95, 0.72, 0.32)
+
+## v7.6 出箭快照：基础 5% / 2.0×（data/meta.json），玩家通用暴击在发射时已并入
+@export var crit_rate: float = 0.0
+@export var crit_mult: float = 2.0
 
 ## v7.9 爆裂：命中主目标后对周围敌人造成 damage × blast_damage_mult 的溅射。
 ## 0 表示不爆裂（出箭瞬间由 BowWeapon 从 WeaponManager 的有效值快照进来）。
@@ -65,7 +71,9 @@ func _on_body_entered(body: Node) -> void:
 		if victim != null and victim.alive:
 			var hit_pos: Vector2 = victim.global_position
 			if attacker != null and is_instance_valid(attacker):
-				attacker.strike(victim, damage)
+				# v7.6：箭矢自己按快照掷暴击（5% / 2.0×），不再走通用暴击
+				var res: Array = CritSystem.roll_values(crit_rate, crit_mult, damage)
+				attacker.strike_with(victim, int(res[0]), bool(res[1]))
 			else:
 				victim.take_damage(damage, false)
 			# v7.1：火花只在"真受伤"的这一下生成，位置 = 受害者本体
@@ -105,7 +113,8 @@ func _explode(primary: UnitBase, center: Vector2) -> void:
 			continue
 		var before := enemy.current_hp
 		if attacker != null and is_instance_valid(attacker):
-			attacker.strike(enemy, splash_damage)
+			# v7.6：溅射刻意不吃暴击（is_crit = false），否则一箭能秒一片
+			attacker.strike_with(enemy, splash_damage, false)
 		else:
 			enemy.take_damage(splash_damage, false)
 		var lost := before - enemy.current_hp

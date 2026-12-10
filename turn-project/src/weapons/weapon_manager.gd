@@ -30,6 +30,13 @@ var range_mult: float = 1.0
 var damage_mult: float = 1.0
 var rate_bonus: float = 0.0
 
+## v7.6 暴击开关：false 时任何武器都不暴击（老测试做精确伤害断言时用）
+var crit_enabled: bool:
+	get:
+		return CritSystem.enabled
+	set(value):
+		CritSystem.enabled = value
+
 ## ============================================================
 ## 武器券（v7.9）
 ## ------------------------------------------------------------
@@ -110,8 +117,8 @@ func current_range(weapon_type: String = "") -> float:
 	var bonus := float(_mod_for(wt).get("range_bonus", 0.0))
 	return data.range_length * range_mult * (1.0 + bonus)
 
-## 武器实际伤害：基础值 → 玩家升级/局外成长 → 道具伤害乘区 → 当前武器券
-## 暴击/吸血仍在 UnitBase.strike() 里结算，这里只放大"基础伤害"
+## 武器实际伤害：基础值 + 玩家升级/局外成长/局外 AD → 道具伤害乘区 → 当前武器券
+## 暴击/吸血仍在 UnitBase 里结算（v7.6 起由 CritSystem 在武器侧掷点），这里只放大"基础伤害"
 func damage_for(base_damage: float, weapon_type: String = "") -> int:
 	var wt := _resolve_weapon_type(weapon_type)
 	var base: int = 1
@@ -121,6 +128,14 @@ func damage_for(base_damage: float, weapon_type: String = "") -> int:
 		base = maxi(1, int(round(base_damage)))
 	var bonus := float(_mod_for(wt).get("damage_bonus", 0.0))
 	return maxi(1, int(round(float(base) * damage_mult * (1.0 + bonus))))
+
+## 某把武器当前暴击率（JSON 基线 + 玩家通用暴击）；HUD / 弓矢快照用
+func crit_rate_for(weapon_type: String = "") -> float:
+	return CritSystem.rate_for(self, _resolve_weapon_type(weapon_type))
+
+## 某把武器当前暴击倍率（刀 3.0 / 弓 2.0 / 激光 1.5）
+func crit_mult_for(weapon_type: String = "") -> float:
+	return CritSystem.mult_for(_resolve_weapon_type(weapon_type))
 
 ## 实际攻击间隔：武器基础间隔 / 玩家攻速倍率（三把武器同时变快）
 ## 下限 0.06s：防止攻速叠满后一帧内无限次攻击

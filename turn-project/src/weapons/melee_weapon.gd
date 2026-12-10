@@ -1,7 +1,7 @@
 class_name MeleeWeapon
 extends Node2D
 ## 刀：朝鼠标方向做扇形瞬时判定（可同时命中多个敌人）
-## 伤害走 UnitBase.strike()，因此暴击/吸血/伤害数字与自动攻击完全一致
+## 伤害走 UnitBase.strike_with()，因此暴击/吸血/伤害数字与自动攻击完全一致
 ##
 ## v7.1 —— 特效是判定的"回放"，不是独立装饰：
 ## 旧写法特效只会拍一个固定半径的弧，于是"弧扫在身上却没伤害"、"伤害跳了但弧没罩住"
@@ -59,7 +59,10 @@ func attack(data: WeaponData, origin: Vector2, target_pos: Vector2) -> void:
 		rec.dist = to_victim.length()
 		rec.angle = victim_angle
 		hits.append(rec)
-		player.strike(victim, hit_damage)
+		# v7.6：刀直击单独掷暴击（20% / 3.0×），结果交给 strike_with，避免双掷
+		var res: Array = CritSystem.roll(mgr, data.weapon_type, hit_damage) if mgr != null \
+			else CritSystem.roll_values(0.0, 1.0, hit_damage)
+		player.strike_with(victim, int(res[0]), bool(res[1]))
 
 	_sync_fx(origin, aim_angle, half_arc, reach, hits, data.icon_color)
 	SfxManager.play("attack", 0.10, -10.0)

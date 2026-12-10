@@ -9,6 +9,8 @@ extends CanvasLayer
 @onready var enemy_label: Label = $TopLeft/Panel/VBox/EnemyLabel
 @onready var auto_label: Label = $TopLeft/Panel/VBox/AutoLabel
 @onready var weapon_label: Label = $TopLeft/Panel/VBox/WeaponLabel
+@onready var crit_label: Label = $TopLeft/Panel/VBox/CritLabel
+@onready var ad_label: Label = $TopLeft/Panel/VBox/ADLabel
 @onready var banner: Label = $Banner
 @onready var tips: Label = $Tips
 
@@ -18,6 +20,7 @@ var _enemy_count: int = 0
 var _banner_tween: Tween = null
 var _weapon_index: int = -1
 var _weapon_interval: float = -1.0
+var _weapon_crit_rate: float = -1.0
 
 func _ready() -> void:
 	GameManager.souls_changed.connect(_on_souls_changed)
@@ -28,6 +31,8 @@ func _ready() -> void:
 	enemy_label.text = "场上敌人 0"
 	auto_label.text = "自动战斗: 关 (F)"
 	weapon_label.text = "武器 魔焰刃 · 近战 (右键)"
+	crit_label.text = "暴击 20% ×3.0"
+	ad_label.text = "局外 AD +%.1f (Lv.%d)" % [MetaAD.total_ad(), MetaAD.level]
 	banner.modulate.a = 0.0
 	tips.text = "WASD 移动　左键攻击　右键/Q 换武器　Shift 冲刺　F 自动战斗　E 找商人　ESC 暂停"
 
@@ -86,16 +91,22 @@ func _refresh_weapon_text(force: bool = false) -> void:
 	if wm == null:
 		return
 	var interval := wm.current_interval()
-	if not force and wm.current_index == _weapon_index and absf(interval - _weapon_interval) < 0.001:
+	var rate := wm.crit_rate_for()
+	if not force and wm.current_index == _weapon_index and absf(interval - _weapon_interval) < 0.001 \
+			and absf(rate - _weapon_crit_rate) < 0.0005:
 		return
 	var w := wm.get_current()
 	if w == null:
 		return
 	_weapon_index = wm.current_index
 	_weapon_interval = interval
+	_weapon_crit_rate = rate
 	weapon_label.text = "武器 %s · %s · %d 伤害 / %.2fs (右键/Q)" % [
 		w.display_name, _kind_cn(w.weapon_type), player.weapon_damage_for(w.damage), interval]
 	weapon_label.modulate = w.icon_color.lightened(0.25)
+	# v7.6 当前武器的暴击面板（刀 20%/3.0、弓与激光 5%/2.0、1.5）
+	crit_label.text = "暴击 %d%% ×%.1f" % [int(round(rate * 100.0)), wm.crit_mult_for()]
+	crit_label.modulate = Color(1.0, 0.85, 0.35) if rate > 0.0 else Color(0.66, 0.7, 0.78)
 
 func _kind_cn(weapon_type: String) -> String:
 	match weapon_type:

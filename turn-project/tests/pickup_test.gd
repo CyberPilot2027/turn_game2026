@@ -42,6 +42,9 @@ func _ready() -> void:
 	ok(_mgr != null, "玩家身上有 WeaponManager")
 	ok(_main.get("pickup_spawner") != null, "main 场景装配了 PickupSpawner")
 	_freeze_combat()
+	# v7.6：精确伤害断言（道具倍率 / 射程）—— 关掉武器暴击与局外 AD
+	CritSystem.enabled = false
+	MetaAD.level = 0
 
 	if _player != null and _mgr != null:
 		_check_data()
